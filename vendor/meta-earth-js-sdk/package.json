@@ -1,0 +1,27 @@
+{
+  "name": "meta-earth-js-sdk",
+  "version": "1.0.0",
+  "description": "Vendored prebuilt bundle of the Meta Earth JS SDK (browser + Node). Source: https://github.com/openmetaearth/meta-earth-js-sdk",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./dist/index.js": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "sdk",
+    "meta-earth",
+    "me-network"
+  ],
+  "license": "MIT"
+}

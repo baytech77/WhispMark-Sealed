@@ -1,0 +1,21 @@
+[package]
+name = "veilnote-sealed"
+version = "0.1.0"
+edition = "2021"
+description = "Whispmark Sealed - Cosmos/CosmWasm seal registry for MEC testnet"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cosmwasm-std = "1.5"
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false

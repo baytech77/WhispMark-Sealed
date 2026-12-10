@@ -1,0 +1,16 @@
+{
+  "name": "whispmark-sealed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Whispmark Sealed - encrypted notes hidden inside PNG images, with ME Network sender verification",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node tests/wallet-evm.test.cjs",
+    "probe": "node tests/live-seal-probe.cjs"
+  }
+}
