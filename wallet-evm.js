@@ -11,18 +11,21 @@
  * and wallet_addEthereumChain, which are connection/config calls only.
  *
  * Chain values come from Meta Earth's official developer docs (chain ID /
- * mechain_400-1) and the official Meta Earth JS SDK README, which documents the
- * testnet EVM JSON-RPC default as http://118.175.0.249:8545 with chain ID 400.
- * Verified live on 2026-12-08: eth_chainId returned 0x190 (400) and
- * eth_blockNumber tracked the hub height. See WALLET-EVM.md for the receipts.
+ * mechain_400-1). This project uses the Hub testnet EVM HTTPS JSON-RPC endpoint
+ * for chain ID 400. See WALLET-EVM.md for the network metadata.
  */
 
 // EVM chain ID 400 decimal, 0x190 hex. Official testnet Cosmos chain id is mechain_400-1.
+const SITE_ORIGIN = typeof location !== 'undefined' && /^https?:$/.test(location.protocol)
+  ? location.origin
+  : 'http://localhost:8080';
+export const EVM_RPC_UPSTREAM_URL = 'https://beta-hub-8545.explorer-testnet.me';
+export const EVM_RPC_PROXY_URL = `${SITE_ORIGIN}/evm-rpc`;
 export const ME_TESTNET_EVM = Object.freeze({
   chainId: '0x190',
   chainName: 'Meta Earth Testnet',
   nativeCurrency: { name: 'Meta Earth', symbol: 'MEC', decimals: 18 },
-  rpcUrl: 'http://118.175.0.249:8545',
+  rpcUrl: EVM_RPC_PROXY_URL,
   blockExplorerUrls: ['https://www.explorer-testnet.me'],
 });
 
@@ -327,7 +330,7 @@ function meTxErrorMessage(failure) {
     case 'TX_CONTRACT_ADDRESS_INVALID':
       return 'The contract address was rejected by Meta Earth Wallet.';
     case 'TX_GAS_ESTIMATE_FAILED':
-      return 'Meta Earth Wallet could not estimate gas for this transaction.';
+      return 'Meta Earth Wallet could not estimate gas for this transaction. If this happened while storing the contract, retry Deploy so Whispmark Sealed can reuse the exact contract code already stored on MEC.';
     case 'TX_RESULT_INVALID':
       return 'Meta Earth Wallet could not read the transaction result. If it was approved, check the extension for the tx hash, then use Verify (or paste the contract address) after it confirms.';
     case 'BRIDGE_REQUEST_TIMEOUT':
@@ -635,7 +638,15 @@ export async function ensureMeTestnet(provider, options = {}) {
   }
 
   const initial = await readChainId(provider);
-  if (isMeTestnet(initial)) return { chainId: initial, action: 'already' };
+  if (isMeTestnet(initial)) {
+    let rpcRefreshed = false;
+    if (options.refreshRpc) {
+      onStep('adding');
+      await addChain(provider, config, rpcOverride);
+      rpcRefreshed = true;
+    }
+    return { chainId: initial, action: 'already', rpcRefreshed };
+  }
 
   onStep('switching');
   let added = false;
@@ -691,13 +702,54 @@ async function addChain(provider, config, rpcOverride) {
 }
 
 /** Read-only liveness check on the configured RPC (no signing, no state change). */
-export async function probeRpc(provider) {
-  if (!provider || typeof provider.request !== 'function') {
-    throw new WalletError('No EVM wallet available to query.', 'no_provider');
+export async function probeRpc(provider, { timeoutMs = 10000, rpcUrl = '' } = {}) {
+  let walletError = null;
+  if (provider && typeof provider.request === 'function') {
+    try {
+      const hex = await withTimeout(Promise.resolve().then(() => provider.request({ method: 'eth_blockNumber' })), timeoutMs, 'RPC did not respond.');
+      const block = Number.parseInt(String(hex), 16);
+      if (!Number.isFinite(block)) throw new WalletError('RPC returned an invalid block number.', 'failed');
+      return { hex: String(hex), block, source: 'wallet' };
+    } catch (error) {
+      walletError = error;
+    }
   }
-  const hex = await provider.request({ method: 'eth_blockNumber' });
-  const block = Number(BigInt(hex));
-  return { hex, block };
+  if (rpcUrl) {
+    try {
+      const response = await withTimeout(fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
+      }), Math.min(timeoutMs, 8000), 'RPC did not respond.');
+      const json = await response.json().catch(() => null);
+      const hex = json?.result;
+      const block = Number.parseInt(String(hex), 16);
+      if (!Number.isFinite(block)) throw new WalletError('RPC returned an invalid block number.', 'failed');
+      return { hex: String(hex), block, source: 'rpc' };
+    } catch (error) {
+      if (!walletError) walletError = error;
+    }
+  }
+  if (walletError) throw walletError;
+  throw new WalletError('No EVM wallet available to query.', 'no_provider');
+}
+
+export async function ethCallViaRpc(rpcUrl, { to, data }, { timeoutMs = 12000 } = {}) {
+  if (!rpcUrl) throw new WalletError('No EVM RPC is configured for read-only calls.', 'no_provider');
+  try {
+    const response = await withTimeout(fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] }),
+    }), timeoutMs, 'EVM RPC did not respond.');
+    const json = await response.json().catch(() => null);
+    if (!response.ok || json?.error) throw new Error(json?.error?.message || `EVM RPC returned HTTP ${response.status}.`);
+    if (typeof json?.result !== 'string') throw new Error('EVM RPC returned an invalid eth_call result.');
+    return json.result;
+  } catch (error) {
+    if (error instanceof WalletError) throw error;
+    throw new WalletError(error?.message || 'EVM RPC eth_call failed.', 'failed', error);
+  }
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

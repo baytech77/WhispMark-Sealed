@@ -6,7 +6,7 @@
  */
 import { SEALED_ABI, SEALED_BYTECODE, SEALED_CONTRACT_ADDRESS } from './sealed-contract.js';
 import { deploySealedContract, sealViaMe, verifySealViaLcd, waitForSealViaLcd, lookupMeId, ME_ADDRESS_RE } from './sealed-chain.js';
-import { callContract, connectInjected, connectMeWallet, detectCosmosOnlyWallet, detectMeWallet, detectProvider, ensureMeTestnet, evmToMeAddress, getWalletOptions, isEvmAddress, isMeTestnet, meAddressToEvm, parseAccountAddress, probeRpc, requestProviderDiscovery, sendTransaction, shortAddress, startProviderDiscovery, waitForReceipt, watchWallet, WalletError } from './wallet-evm.js';
+import { connectInjected, connectMeWallet, detectCosmosOnlyWallet, detectMeWallet, detectProvider, ensureMeTestnet, ethCallViaRpc, evmToMeAddress, getWalletOptions, isEvmAddress, isMeTestnet, ME_TESTNET_EVM, meAddressToEvm, parseAccountAddress, probeRpc, requestProviderDiscovery, sendTransaction, shortAddress, startProviderDiscovery, waitForReceipt, watchWallet, WalletError } from './wallet-evm.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -17,18 +17,22 @@ const ui = {
   verifyButton: $('sealed-verify-button'), feedback: $('sealed-feedback'),
   result: $('sealed-result'), resultText: $('sealed-result-text'), resultNext: $('sealed-result-next'), resultActions: $('sealed-result-actions'),
   netDot: $('sealed-net-dot'), netStatus: $('sealed-net-status'),
-  walletButton: $('sealed-wallet-button'), meWalletButton: $('sealed-me-wallet-button'), walletStatus: $('sealed-wallet-status'),
+  walletButton: $('sealed-wallet-button'), rpcFixButton: $('sealed-rpc-fix-button'), meWalletButton: $('sealed-me-wallet-button'), walletStatus: $('sealed-wallet-status'),
   walletDot: $('sealed-wallet-dot'), walletStatusText: $('sealed-wallet-status-text'),
   rpcOverride: $('sealed-rpc-override'), wcProject: $('sealed-wc-project'),
   wcButton: $('sealed-wc-button'), wcDetails: $('sealed-wc-details'),
   walletPicker: $('sealed-wallet-picker'), walletChoice: $('sealed-wallet-choice'),
   meAddress: $('sealed-me-address'), linkRow: $('sealed-link-row'), verifyLink: $('sealed-verify-link'), copyLink: $('sealed-copy-link'),
   tabs: Array.from(document.querySelectorAll('.mode-tab')), sealPanel: $('seal-panel'), verifyPanel: $('verify-panel'),
+  linkNotice: $('sealed-link-notice'), startSeal: $('sealed-start-seal'),
 };
-const state = { file: null, sender: null, hash: null, expectedHash: '', contractAddress: null, sdkReady: false, deploying: false, busy: false, probing: false, wallet: null, provider: null, signerType: null, connecting: false, lookingForMe: false, walletOptions: [], walletId: null, walletName: null, meWallet: null, meAddress: null, meAccountName: '', meSigning: false };
+const state = { file: null, sender: null, hash: null, expectedHash: '', contractAddress: null, registryContracts: [], sdkReady: false, deploying: false, busy: false, probing: false, wallet: null, provider: null, signerType: null, connecting: false, lookingForMe: false, walletOptions: [], walletId: null, walletName: null, meWallet: null, meAddress: null, meAccountName: '', meSigning: false };
 const CONTRACT_STORAGE_KEY = 'whispmark.sealed.contract';
+const CW_CONTRACT_STORAGE_KEY = 'whispmark.sealed.cwContract';
+const EVM_CONTRACT_STORAGE_KEY = 'whispmark.sealed.evmContract';
 const WC_PROJECT_KEY = 'whispmark.sealed.wcProjectId';
 const WALLET_CHOICE_KEY = 'whispmark.sealed.wallet';
+const RPC_REFRESH_KEY = 'whispmark.sealed.rpcRefreshed';
 
 function normalizeContractAddress(value) {
   const trimmed = (value || '').trim();
@@ -41,8 +45,22 @@ function isCwContract(address) {
   return ME_ADDRESS_RE.test((address || '').trim());
 }
 
+function evmReadRpcUrl() {
+  const parsed = parseRpcOverride();
+  if (parsed === null) throw new Error('That custom RPC is not a valid http(s) URL. Clear it to use the official Meta Earth testnet RPC.');
+  if (parsed && location.protocol === 'https:' && parsed.startsWith('http://')) {
+    throw new Error('Read-only EVM calls need an HTTPS RPC on this HTTPS page. Paste an HTTPS RPC in “Custom EVM RPC”, or clear it to use the proxy.');
+  }
+  return parsed || ME_TESTNET_EVM.rpcUrl;
+}
+
 function readStoredContractAddress() {
   try { return normalizeContractAddress(localStorage.getItem(CONTRACT_STORAGE_KEY)); }
+  catch { return ''; }
+}
+
+function readTypedContractAddress(key) {
+  try { return normalizeContractAddress(localStorage.getItem(key)); }
   catch { return ''; }
 }
 
@@ -50,6 +68,10 @@ function persistContractAddress(address) {
   try {
     if (address) localStorage.setItem(CONTRACT_STORAGE_KEY, address);
     else localStorage.removeItem(CONTRACT_STORAGE_KEY);
+    if (address) {
+      const key = isCwContract(address) ? CW_CONTRACT_STORAGE_KEY : EVM_CONTRACT_STORAGE_KEY;
+      localStorage.setItem(key, address);
+    }
   } catch { /* storage can be unavailable in private modes */ }
 }
 
@@ -62,13 +84,42 @@ function setContractAddress(address, { persist = true } = {}) {
   refreshButtons();
 }
 
+function contractMatchesSigner() {
+  if (!state.contractAddress || !signerReady()) return true;
+  return usingMeSigner() ? isCwContract(state.contractAddress) : !isCwContract(state.contractAddress);
+}
+
+function reconcileContractForSigner() {
+  if (state.expectedHash || !ui.sealPanel || ui.sealPanel.hidden || !signerReady()) return '';
+  if (contractMatchesSigner()) return '';
+  if (usingMeSigner()) {
+    const cw = readTypedContractAddress(CW_CONTRACT_STORAGE_KEY) || normalizeContractAddress(SEALED_CONTRACT_ADDRESS);
+    if (cw) {
+      setContractAddress(cw);
+      return `Switched to the CosmWasm contract ${shortAddress(cw)} for the Meta Earth Wallet.`;
+    }
+    setContractAddress('');
+    return 'No CosmWasm contract is configured. Click Deploy to store one with Meta Earth Wallet.';
+  }
+  const evm = readTypedContractAddress(EVM_CONTRACT_STORAGE_KEY);
+  if (evm) {
+    setContractAddress(evm);
+    return `Switched to the saved EVM contract ${shortAddress(evm)} for this wallet.`;
+  }
+  setContractAddress('');
+  return 'MetaMask needs an EVM (0x…) contract. Click Deploy to create one on MEC, then seal again.';
+}
+
 /* ---------- Mode switch: Deploy & seal vs Verify (mirrors app.html) ---------- */
 function selectSealedMode(mode) {
-  const target = mode === 'verify' ? 'verify' : 'seal';
+  const target = state.expectedHash || mode === 'verify' ? 'verify' : 'seal';
   for (const tab of ui.tabs) {
     const active = tab.dataset.mode === target;
+    const disabled = Boolean(state.expectedHash) && tab.dataset.mode === 'seal';
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-selected', String(active));
+    tab.setAttribute('aria-disabled', String(disabled));
+    tab.disabled = disabled;
   }
   if (ui.sealPanel) ui.sealPanel.hidden = target !== 'seal';
   if (ui.verifyPanel) ui.verifyPanel.hidden = target !== 'verify';
@@ -121,10 +172,46 @@ function senderLabel(sender, meId = null) {
   return `${label}${formatMeIdSuffix(meId)}`;
 }
 
+function normalizeContractList(values) {
+  const list = [];
+  for (const value of values || []) {
+    const address = normalizeContractAddress(value);
+    if (address && !list.includes(address)) list.push(address);
+  }
+  return list;
+}
+
+function linkRegistryContracts() {
+  return normalizeContractList([
+    state.contractAddress,
+    ...(state.registryContracts || []),
+    readTypedContractAddress(CW_CONTRACT_STORAGE_KEY),
+    readTypedContractAddress(EVM_CONTRACT_STORAGE_KEY),
+    normalizeContractAddress(SEALED_CONTRACT_ADDRESS),
+  ]);
+}
+
+function verificationContracts() {
+  return normalizeContractList([
+    state.contractAddress,
+    ...(state.registryContracts || []),
+    readTypedContractAddress(CW_CONTRACT_STORAGE_KEY),
+    readTypedContractAddress(EVM_CONTRACT_STORAGE_KEY),
+    state.expectedHash ? normalizeContractAddress(SEALED_CONTRACT_ADDRESS) : '',
+  ]);
+}
+
 function buildVerifyLink() {
-  if (!state.contractAddress) return '';
-  const params = new URLSearchParams({ contract: state.contractAddress });
-  if (state.hash) params.set('hash', state.hash);
+  const contracts = linkRegistryContracts();
+  if (!contracts.length) return '';
+  const params = new URLSearchParams();
+  params.set('contract', state.contractAddress || contracts[0]);
+  const evm = contracts.find((address) => !isCwContract(address));
+  const cw = contracts.find(isCwContract);
+  if (evm) params.set('evm', evm);
+  if (cw) params.set('cw', cw);
+  const digest = state.expectedHash || state.hash;
+  if (digest) params.set('hash', digest);
   return `${location.origin}${location.pathname}?${params.toString()}`;
 }
 
@@ -202,20 +289,22 @@ function refreshVerifyLink() {
   refreshMeIdRow();
 }
 
-function readContractFromUrl() {
+function readContractsFromUrl() {
   try {
     const params = new URLSearchParams(location.search);
-    const fromQuery = normalizeContractAddress(params.get('contract') || params.get('c') || '');
-    if (fromQuery) return fromQuery;
+    const keys = ['contract', 'c', 'evm', 'evmContract', 'cw', 'cwContract'];
+    const values = [];
+    for (const key of keys) values.push(...params.getAll(key));
     for (const segment of location.hash.replace(/^#/, '').split('&')) {
       const [key, value] = segment.split('=');
-      if (key === 'contract' || key === 'c') {
-        const fromHash = normalizeContractAddress(decodeURIComponent(value || ''));
-        if (fromHash) return fromHash;
-      }
+      if (keys.includes(key)) values.push(decodeURIComponent(value || ''));
     }
-  } catch { /* ignore malformed URLs */ }
-  return '';
+    return normalizeContractList(values);
+  } catch { return []; }
+}
+
+function readContractFromUrl() {
+  return readContractsFromUrl()[0] || '';
 }
 
 function readExpectedHashFromUrl() {
@@ -308,12 +397,78 @@ async function readSealRecord(contractAddress, hash) {
   if (isCwContract(contractAddress)) {
     return await verifySealViaLcd(contractAddress, hash);
   }
-  if (usingWalletSigner()) {
-    const result = await callContract(state.provider, { to: contractAddress, data: buildVerifyData(hash) });
-    const { sender, sealedAt, exists } = decodeVerifyResult(result);
-    return { sealed: exists, sender, timestamp: Number(sealedAt) };
+  const result = await ethCallViaRpc(evmReadRpcUrl(), {
+    to: contractAddress,
+    data: buildVerifyData(hash),
+  });
+  const { sender, sealedAt, exists } = decodeVerifyResult(result);
+  return { sealed: exists, sender, timestamp: Number(sealedAt) };
+}
+
+function registryLabel(address) {
+  return `${isCwContract(address) ? 'CosmWasm' : 'EVM'} ${shortAddress(address)}`;
+}
+
+function formatSealTime(value) {
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000).toISOString() : 'an unknown time';
+}
+
+function cacheMeId(address, meId) {
+  if (!meId) return;
+  const parsed = parseAccountAddress(address);
+  for (const key of [address, parsed.evm, parsed.me]) {
+    if (key) meIdCache.set(key.toLowerCase(), meId);
   }
-  return null;
+}
+
+async function verifyRecordForContract(contractAddress, digest) {
+  if (isCwContract(contractAddress)) return await verifySealViaLcd(contractAddress, digest);
+  const result = await ethCallViaRpc(evmReadRpcUrl(), {
+    to: contractAddress,
+    data: buildVerifyData(digest),
+  });
+  const { sender, sealedAt, exists } = decodeVerifyResult(result);
+  return { sealed: exists, sender, timestamp: Number(sealedAt) };
+}
+
+function primarySealRecord(records) {
+  return [...records].sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))[0];
+}
+
+function globalSealContracts() {
+  return normalizeContractList([
+    state.contractAddress,
+    ...(state.registryContracts || []),
+    readTypedContractAddress(CW_CONTRACT_STORAGE_KEY),
+    readTypedContractAddress(EVM_CONTRACT_STORAGE_KEY),
+    normalizeContractAddress(SEALED_CONTRACT_ADDRESS),
+  ]);
+}
+
+async function findExistingSeal(hash) {
+  const contracts = globalSealContracts();
+  if (!contracts.length || !hash) return { existing: null, errors: [] };
+  const checks = await Promise.all(contracts.map(async (contract) => {
+    try {
+      const record = await verifyRecordForContract(contract, hash);
+      return { contract, record, error: null };
+    } catch (error) {
+      return { contract, record: null, error };
+    }
+  }));
+  const existing = checks.find((item) => item.record?.sealed);
+  const errors = checks.filter((item) => item.error).map((item) => ({ contract: item.contract, error: item.error }));
+  return {
+    existing: existing ? { ...existing.record, contract: existing.contract } : null,
+    errors,
+  };
+}
+
+function crossRegistryWarning(errors) {
+  if (!errors?.length) return '';
+  const count = errors.length;
+  return `\n\nCross-registry check was incomplete (${count} ${count === 1 ? 'registry' : 'registries'} unreachable); the selected contract still enforces one seal per digest.`;
 }
 
 function usingWalletSigner() {
@@ -331,19 +486,78 @@ function signerReady() {
   return usingWalletSigner() || usingMeSigner();
 }
 
-async function ensureWalletNetwork() {
+async function ensureWalletNetwork({ refreshRpc = false } = {}) {
   if (!state.provider || !state.wallet) throw new Error('Connect a MEC testnet wallet first.');
-  if (isMeTestnet(state.wallet.chainId)) return;
+  let rpcRefreshPending = false;
+  try { rpcRefreshPending = refreshRpc && localStorage.getItem(RPC_REFRESH_KEY) !== '1'; } catch { /* storage unavailable */ }
+  if (isMeTestnet(state.wallet.chainId) && !rpcRefreshPending) return;
   const rpcOverride = readRpcOverride();
   if (rpcOverride === null) throw new Error('That custom RPC is not a valid http(s) URL.');
-  const result = await ensureMeTestnet(state.provider, {
-    rpcOverride,
-    onStep: (step) => setWalletStatus(
-      step === 'adding' ? 'Adding MEC testnet (chain 400) to your wallet…' : 'Switching your wallet to MEC testnet…',
-      'warn',
-    ),
-  });
+  let result;
+  try {
+    result = await ensureMeTestnet(state.provider, {
+      rpcOverride,
+      refreshRpc: rpcRefreshPending,
+      onStep: (step) => {
+        setWalletStatus(
+          step === 'adding' ? 'Adding MEC testnet (chain 400) to your wallet…' : 'Switching your wallet to MEC testnet…',
+          'warn',
+        );
+        if (rpcRefreshPending && step === 'adding') {
+          setFeedback(`Approve the MetaMask prompt to update the network RPC to ${ME_TESTNET_EVM.rpcUrl}, then seal again.`, 'success');
+        }
+      },
+    });
+  } catch (error) {
+    if (rpcRefreshPending && (error?.code === 4001 || /reject|denied|cancel/i.test(error?.message || ''))) {
+      throw new Error(`MetaMask rejected the RPC update. Approve the network prompt, or set the RPC to ${ME_TESTNET_EVM.rpcUrl} manually, then seal again.`);
+    }
+    throw error;
+  }
   state.wallet.chainId = result.chainId;
+  if (rpcRefreshPending) {
+    if (result.rpcRefreshed || result.action !== 'already') {
+      try { localStorage.setItem(RPC_REFRESH_KEY, '1'); } catch { /* storage unavailable */ }
+    } else {
+      throw new Error(`MetaMask kept the old RPC endpoint. Approve the network update prompt, or set the RPC to ${ME_TESTNET_EVM.rpcUrl} manually, then seal again.`);
+    }
+  }
+}
+
+async function repairWalletRpc() {
+  if (!state.provider || !state.wallet) {
+    setFeedback('Connect an EVM wallet first, then update its MEC testnet RPC.', 'error');
+    return;
+  }
+  const rpcUrl = readRpcOverride();
+  if (rpcUrl === null) return;
+  state.busy = true; refreshButtons();
+  try {
+    setFeedback(`Approve the MetaMask prompt to set the MEC testnet RPC to ${rpcUrl || ME_TESTNET_EVM.rpcUrl}.`, 'success');
+    const result = await ensureMeTestnet(state.provider, {
+      rpcOverride: rpcUrl,
+      refreshRpc: true,
+      onStep: (step) => setWalletStatus(
+        step === 'adding' ? 'Updating MEC testnet RPC in your wallet…' : 'Switching your wallet to MEC testnet…',
+        'warn',
+      ),
+    });
+    if (result.action === 'already' && !result.rpcRefreshed) {
+      throw new Error(`MetaMask kept the old RPC endpoint. Set the RPC to ${rpcUrl || ME_TESTNET_EVM.rpcUrl} manually, then seal again.`);
+    }
+    state.wallet.chainId = result.chainId;
+    try { localStorage.setItem(RPC_REFRESH_KEY, '1'); } catch { /* storage unavailable */ }
+    setWalletStatus(`MEC testnet 400${rpcUrl ? ` · custom RPC` : ` · /evm-rpc proxy`}`, 'ok');
+    setFeedback('MetaMask RPC updated. Seal the PNG again if the previous attempt was interrupted.', 'success');
+  } catch (error) {
+    if (error?.code === 4001 || /reject|denied|cancel/i.test(error?.message || '')) {
+      setFeedback(`MetaMask rejected the RPC update. Approve the network prompt, or set the RPC to ${rpcUrl || ME_TESTNET_EVM.rpcUrl} manually, then seal again.`, 'error');
+    } else {
+      setFeedback(error instanceof Error ? error.message : 'Could not update the MetaMask RPC.', 'error');
+    }
+  } finally {
+    state.busy = false; refreshButtons();
+  }
 }
 
 function readWcProjectId() {
@@ -366,8 +580,9 @@ function clearWalletSigner() {
 
 function resetWalletButton() {
   if (!ui.walletButton) return;
-  ui.walletButton.textContent = 'Connect EVM wallet';
+  ui.walletButton.textContent = 'Connect Wallet';
   ui.walletButton.classList.remove('connected');
+  ui.walletButton.disabled = false;
 }
 
 function readStoredWalletId() {
@@ -459,8 +674,8 @@ function isHttpsUrl(value) {
 }
 
 // WalletConnect validates every rpcMap entry and refuses anything that is not HTTPS.
-// The published Meta Earth testnet RPC is HTTP-only, so WC can only work when the user
-// supplies an HTTPS endpoint via the Custom EVM RPC field.
+// The Hub testnet EVM RPC is HTTPS, so the default endpoint works unless a custom
+// HTTP endpoint is supplied.
 function isWcRpcError(error) {
   return /HTTPS url ['"]?rpcUrls|rpcUrls.*HTTPS/i.test(error?.message || '');
 }
@@ -474,15 +689,14 @@ function readRpcOverride() {
 }
 
 // The wallet's add/switch uses this RPC, and so should the SDK that deploys, seals and
-// verifies. Without this, an HTTPS deployment would keep calling the HTTP-only default
-// EVM RPC (blocked as mixed content) even after the user pasted a working HTTPS endpoint.
+// verifies. Keep the SDK aligned with the project default or the custom override.
 function applyRpcOverride(sdk) {
   if ((ui.network?.value || 'testnet') !== 'testnet') return;
   const parsed = parseRpcOverride();
   if (parsed === null) return;
-  const desired = parsed || undefined;
+  const desired = parsed || ME_TESTNET_EVM.rpcUrl;
   if (desired === sdk.getConfig().evmRpcUrl) return;
-  sdk.setConfig({ evmRpcUrl: desired, evmChainId: desired ? 400 : undefined });
+  sdk.setConfig({ evmRpcUrl: desired, evmChainId: 400 });
 }
 
 function attachWalletWatchers(provider) {
@@ -493,6 +707,8 @@ function attachWalletWatchers(provider) {
       state.wallet.chainId = chainId;
       const onMine = isMeTestnet(chainId);
       setWalletStatus(`${shortAddress(state.wallet.address)} · ${walletChainLabel(chainId)}${onMine ? ' · ready' : ' · wrong network, connect again'}`, onMine ? 'ok' : 'warn');
+      if (ui.walletButton && !state.connecting) { ui.walletButton.disabled = false; ui.walletButton.classList.add('connected'); ui.walletButton.textContent = 'Reconnect wallet'; }
+      refreshButtons();
     },
     accountsChanged: (address) => {
       if (!address) {
@@ -510,6 +726,7 @@ function attachWalletWatchers(provider) {
         ui.account.value = address;
       }
       setWalletStatus(`${shortAddress(address)} · ${walletChainLabel(state.wallet.chainId)}`, isMeTestnet(state.wallet.chainId) ? 'ok' : 'warn');
+      if (ui.walletButton && !state.connecting) { ui.walletButton.disabled = false; ui.walletButton.classList.add('connected'); ui.walletButton.textContent = 'Reconnect wallet'; }
       refreshButtons();
     },
     disconnect: () => {
@@ -529,16 +746,23 @@ function watchMeAccounts(me) {
       const next = list
         .map((item) => (typeof item === 'string' ? item : item?.address))
         .find((address) => typeof address === 'string' && /^me1/i.test(address));
-      if (!next) return;
+      if (!next) {
+        clearMeSigner();
+        setWalletStatus('Meta Earth Wallet disconnected', '');
+        resetWalletButton();
+        refreshButtons();
+        return;
+      }
       const evmAddress = meAddressToEvm(next);
       state.meAddress = next;
-      if (state.meSigning) {
-        state.sender = next;
-        state.signerType = 'me';
-        if (ui.account) ui.account.value = next;
-      }
+      state.meWallet = me;
+      state.meSigning = true;
+      state.signerType = 'me';
+      state.sender = next;
+      if (ui.account) ui.account.value = next;
       const label = state.meAccountName ? `${state.meAccountName} · ` : '';
       setWalletStatus(`MEC wallet · ${label}${shortAddress(next)}${evmAddress ? ` · EVM ${shortAddress(evmAddress)}` : ''}`, 'ok');
+      if (ui.walletButton && !state.connecting) { ui.walletButton.disabled = false; ui.walletButton.classList.add('connected'); ui.walletButton.textContent = 'Reconnect wallet'; }
       refreshButtons();
     });
   } catch { /* the extension may not implement events */ }
@@ -573,8 +797,9 @@ async function connectMeDirect(me = detectMeWallet()) {
     ui.walletButton.textContent = 'Reconnect wallet';
     ui.walletButton.classList.add('connected');
     const identity = `Meta Earth Wallet connected: ${result.address}${result.evmAddress ? ` (EVM ${result.evmAddress})` : ''}.`;
+    const contractNote = reconcileContractForSigner();
     const signing = ' Deploy and seal are signed by the extension as Cosmos/CosmWasm transactions on MEC testnet. The first deploy stores the contract code, then instantiates it — approve both requests. Verifying a shared file needs no signer.';
-    setFeedback(`${identity}${signing}`, 'success');
+    setFeedback(`${identity}${contractNote ? ` ${contractNote}` : ''}${signing}`, 'success');
   } catch (error) {
     const message = error instanceof WalletError ? error.message : (error instanceof Error ? error.message : 'Meta Earth Wallet connection failed.');
     setWalletStatus('MEC wallet connection failed', 'err');
@@ -686,45 +911,51 @@ async function connectEvmWallet() {
     state.sender = address;
     ui.account.value = address;
     attachWalletWatchers(provider);
-    setWalletStatus(`${shortAddress(address)} connected · configuring network…`, 'warn');
+    const onCorrectChain = isMeTestnet(chainId);
+    setWalletStatus(onCorrectChain
+      ? `${shortAddress(address)} · MEC testnet · checking connection…`
+      : `${shortAddress(address)} connected · configuring network…`, 'warn');
 
-    const result = await ensureMeTestnet(provider, {
-      rpcOverride,
-      onStep: (step) => setWalletStatus(
-        step === 'adding'
-          ? 'Adding MEC testnet (chain 400) to your wallet…'
-          : 'Switching your wallet to MEC testnet…',
-        'warn',
-      ),
-    });
+    const result = onCorrectChain
+      ? { chainId, action: 'already' }
+      : await ensureMeTestnet(provider, {
+          rpcOverride,
+          onStep: (step) => setWalletStatus(
+            step === 'adding'
+              ? 'Adding MEC testnet (chain 400) to your wallet…'
+              : 'Switching your wallet to MEC testnet…',
+            'warn',
+          ),
+        });
 
     state.wallet.chainId = result.chainId;
+    const networkLine = result.action === 'already'
+      ? 'Your wallet was already on Meta Earth testnet.'
+      : `Wallet is now on Meta Earth testnet (network ${result.action === 'switched' ? 'switched' : 'added and switched'}).`;
+    const contractNote = reconcileContractForSigner();
+    const baseFeedback = `${networkLine}${contractNote ? ` ${contractNote}` : ''} No signature and no transaction are made while connecting; deploy, seal and verify will use this connected wallet.`;
+    setFeedback(baseFeedback, 'success');
+
     let blockNote = '';
     let rpcOk = true;
     try {
-      const { block } = await probeRpc(provider);
+      const { block } = await probeRpc(provider, { rpcUrl: rpcOverride || ME_TESTNET_EVM.rpcUrl });
       blockNote = ` · block ${block.toLocaleString('en-US')}`;
     } catch {
       rpcOk = false;
       blockNote = ' · RPC did not answer';
+      setFeedback(`${baseFeedback} The RPC did not answer a read call, so check the endpoint before relying on it.`, 'error');
     }
 
     const stillOnChain = isMeTestnet(state.wallet.chainId);
     if (stillOnChain) {
-      setWalletStatus(`${shortAddress(address)} · ${walletChainLabel(result.chainId)}${blockNote} · ${providerName}`, rpcOk ? 'ok' : 'warn');
+      setWalletStatus(`${shortAddress(address)} · ${walletChainLabel(result.chainId)}${blockNote} · ${providerName}`, 'ok');
     } else {
       // the wallet moved chains while the RPC probe was in flight
       setWalletStatus(`${shortAddress(state.wallet.address)} · ${walletChainLabel(state.wallet.chainId)} · ${state.walletName || 'wallet'} · wrong network, connect again`, 'warn');
     }
-    ui.walletButton.textContent = 'Reconnect wallet';
+    ui.walletButton.textContent = 'Reconnect Wallet';
     ui.walletButton.classList.add('connected');
-    const networkLine = result.action === 'already'
-      ? 'Your wallet was already on Meta Earth testnet.'
-      : `Wallet is now on Meta Earth testnet (network ${result.action === 'switched' ? 'switched' : 'added and switched'}).`;
-    setFeedback(
-      `${networkLine} No signature and no transaction are made while connecting; deploy, seal and verify will use this connected wallet.${rpcOk ? '' : ' The RPC did not answer a read call, so check the endpoint before relying on it.'}`,
-      rpcOk ? 'success' : 'error',
-    );
   } catch (error) {
     const message = error instanceof WalletError ? error.message : (error instanceof Error ? error.message : 'Wallet connection failed.');
     const silentCancel = error instanceof WalletError && error.kind === 'rejected' && !state.wallet;
@@ -765,7 +996,7 @@ async function connectWalletConnect() {
   persistWcProjectId(projectId);
   const rpcOverride = readRpcOverride();
   if (rpcOverride === null) return;
-  const rpc = rpcOverride || 'http://118.175.0.249:8545';
+  const rpc = rpcOverride || ME_TESTNET_EVM.rpcUrl;
   if (!isHttpsUrl(rpc)) {
     ui.wcDetails?.setAttribute('open', '');
     ui.rpcOverride?.closest('details')?.setAttribute('open', '');
@@ -774,7 +1005,7 @@ async function connectWalletConnect() {
       ui.rpcOverride?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
     setWalletStatus('WalletConnect needs an HTTPS RPC', 'err');
-    setFeedback('WalletConnect requires an HTTPS RPC endpoint for MEC testnet (chain 400), but the published RPC (' + rpc + ') is HTTP-only. Paste an HTTPS RPC in "Custom EVM RPC" and try again, or connect the Meta Earth Wallet extension directly (it adds chain 400).', 'error');
+    setFeedback('WalletConnect requires an HTTPS RPC endpoint for MEC testnet (chain 400), but the configured RPC (' + rpc + ') is HTTP. Paste an HTTPS RPC in "Custom EVM RPC" and try again, or connect the Meta Earth Wallet extension directly (it adds chain 400).', 'error');
     return;
   }
 
@@ -809,20 +1040,26 @@ async function connectWalletConnect() {
     state.sender = address;
     state.walletName = 'WalletConnect';
     ui.account.value = address;
+    const onCorrectChain = isMeTestnet(chainId);
+    setWalletStatus(onCorrectChain
+      ? `${shortAddress(address)} · MEC testnet · checking connection…`
+      : `${shortAddress(address)} connected · configuring network…`, 'warn');
     attachWalletWatchers(provider);
-    setWalletStatus(`${shortAddress(address)} connected · configuring network…`, 'warn');
-    const result = await ensureMeTestnet(provider, {
-      rpcOverride,
-      onStep: (step) => setWalletStatus(
-        step === 'adding' ? 'Adding MEC testnet (chain 400) to your wallet…' : 'Switching your wallet to MEC testnet…',
-        'warn',
-      ),
-    });
+    const result = onCorrectChain
+      ? { chainId, action: 'already' }
+      : await ensureMeTestnet(provider, {
+          rpcOverride,
+          onStep: (step) => setWalletStatus(
+            `${shortAddress(address)} · ${step === 'adding' ? 'adding MEC testnet network…' : 'switching to MEC testnet…'}`,
+            'warn',
+          ),
+        });
     state.wallet.chainId = result.chainId;
     setWalletStatus(`${shortAddress(address)} · ${walletChainLabel(result.chainId)} · WalletConnect`, 'ok');
     ui.walletButton.textContent = 'Reconnect wallet';
     ui.walletButton.classList.add('connected');
-    setFeedback('WalletConnect wallet is on MEC testnet. Deploy, seal and verify will use this wallet.', 'success');
+    const contractNote = reconcileContractForSigner();
+    setFeedback(`WalletConnect wallet is on MEC testnet.${contractNote ? ` ${contractNote}` : ''} Deploy, seal and verify will use this wallet.`, 'success');
   } catch (error) {
     let message = error instanceof WalletError ? error.message : (error instanceof Error ? error.message : 'WalletConnect failed.');
     if (isWcRpcError(error)) {
@@ -867,9 +1104,17 @@ async function sha256Hex(file) {
 function refreshButtons() {
   const busy = state.busy || state.deploying;
   const hasContract = Boolean(state.contractAddress);
-  ui.deployButton.disabled = busy || !state.hash || !signerReady();
-  ui.sealButton.disabled = busy || !state.hash || !hasContract || !signerReady();
-  ui.verifyButton.disabled = busy || !state.hash || !hasContract;
+  const hasVerifyContract = Boolean(state.contractAddress || (state.registryContracts || []).length);
+  const linkHash = state.expectedHash ? state.expectedHash.toLowerCase() : '';
+  const selectedHash = state.hash ? state.hash.toLowerCase() : '';
+  const digestMatchesLink = !linkHash || (Boolean(selectedHash) && selectedHash === linkHash);
+  const verificationLink = Boolean(linkHash);
+  const incompatibleContract = signerReady() && !contractMatchesSigner();
+  ui.deployButton.disabled = verificationLink || busy || !state.hash || !signerReady();
+  ui.sealButton.disabled = verificationLink || busy || !state.hash || !hasContract || !signerReady() || incompatibleContract;
+  ui.verifyButton.disabled = busy || !digestMatchesLink || !hasVerifyContract;
+  if (ui.rpcFixButton) ui.rpcFixButton.disabled = busy || !state.provider || !state.wallet;
+  if (ui.walletButton && !state.connecting) ui.walletButton.disabled = false;
   refreshVerifyLink();
 }
 
@@ -884,6 +1129,8 @@ function loadSdkModule() {
 async function initSdk() {
   const { sdk } = await loadSdkModule();
   if (!state.sdkReady) { await sdk.initialize(); state.sdkReady = true; }
+  const network = ui.network?.value || 'testnet';
+  if (sdk.getCurrentNetwork() !== network) sdk.setNetwork(network);
   applyRpcOverride(sdk);
   return sdk;
 }
@@ -917,6 +1164,10 @@ function warmUpSdk() {
 }
 
 async function deployContract() {
+  if (state.expectedHash) {
+    setFeedback('Sealing is disabled in a verification link. Use the "Go to sealed.html to seal an image" button.', 'error');
+    return;
+  }
   if (!signerReady()) {
     setFeedback(state.meAddress
       ? 'Reconnect Meta Earth Wallet to sign with it, or connect an EVM wallet to deploy the EVM contract.'
@@ -926,27 +1177,19 @@ async function deployContract() {
   state.deploying = true; refreshButtons(); clearFeedback();
   try {
     const signerAddress = usingMeSigner() ? state.meAddress : state.sender;
-    // Never let any wallet deploy a registry for an image that is already sealed
-    // (by another wallet, or by this one). This blocks the "deploy a fresh
-    // contract to re-seal someone else's PNG" bypass when the contract is known
-    // (e.g. a prefilled verification link or a saved address).
-    const knownContract = state.contractAddress
-      && (usingMeSigner() ? isCwContract(state.contractAddress) : !isCwContract(state.contractAddress));
-    if (knownContract) {
-      if (!usingMeSigner()) await ensureWalletNetwork();
-      let existing = null;
-      try { existing = await readSealRecord(state.contractAddress, state.hash); } catch { /* best-effort read */ }
-      if (existing?.sealed) {
-        const identity = senderLabel(existing.sender, cachedMeIdFor(existing.sender));
-        if (sameAccount(existing.sender, signerAddress)) {
-          setFeedback(`This PNG is already sealed by this wallet in ${state.contractAddress}. There is no need to deploy another contract — use Seal/Verify with the existing one.`, 'error');
-        } else {
-          setFeedback(`This PNG is already sealed by ${identity}. A different wallet cannot deploy a contract to replace that attestation — use Verify on that contract instead.`, 'error');
-        }
-        state.deploying = false; refreshButtons();
-        return;
+    const { existing, errors } = await findExistingSeal(state.hash);
+    if (existing) {
+      const identity = senderLabel(existing.sender, cachedMeIdFor(existing.sender));
+      const registry = registryLabel(existing.contract);
+      if (sameAccount(existing.sender, signerAddress)) {
+        setFeedback(`This PNG is already sealed by this wallet in ${registry}. There is no need to deploy another contract — use Seal/Verify with the existing registry.`, 'error');
+      } else {
+        setFeedback(`This PNG is already sealed by ${identity} in ${registry}. A different wallet cannot deploy a contract to replace that attestation — a file can be sealed only once across EVM and CosmWasm. Use Verify on that registry instead.`, 'error');
       }
+      state.deploying = false; refreshButtons();
+      return;
     }
+    const registryWarning = crossRegistryWarning(errors);
     if (usingMeSigner()) {
       if ((ui.network?.value || 'testnet') !== 'testnet') {
         throw new Error('Switch the network selector to MEC testnet before deploying the CosmWasm contract.');
@@ -956,10 +1199,10 @@ async function deployContract() {
       });
       setContractAddress(contractAddress);
       const txNote = initTx ? ` (tx ${initTx})` : '';
-      showResult(`VeilnoteSealed CosmWasm contract deployed at ${contractAddress}${txNote}. Code id ${codeId}. The address is saved for this browser, so you can seal and verify right away.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
-      setFeedback('Deploy complete. CosmWasm contract address saved for sealing and verification.', 'success');
+      showResult(`WhispmarkSealed CosmWasm contract deployed at ${contractAddress}${txNote}. Code id ${codeId}. The address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      setFeedback(`Deploy complete. CosmWasm contract address saved for sealing and verification.${registryWarning}`, 'success');
     } else {
-      await ensureWalletNetwork();
+      await ensureWalletNetwork({ refreshRpc: true });
       setFeedback('Confirm the deploy transaction in your wallet…', 'success');
       const txHash = await sendTransaction(state.provider, { from: state.sender, data: SEALED_BYTECODE });
       setFeedback(`Deploy sent (${txHash}). Waiting for confirmation…`, 'success');
@@ -968,8 +1211,8 @@ async function deployContract() {
       const address = normalizeContractAddress(receipt.contractAddress);
       if (!address) throw new Error('The deploy receipt did not include a contract address.');
       setContractAddress(address);
-      showResult(`VeilnoteSealed deployed at ${address} (tx ${txHash}). This address is saved for this browser, so you can seal and verify right away.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
-      setFeedback('Deploy complete. Contract address saved for sealing and verification.', 'success');
+      showResult(`WhispmarkSealed deployed at ${address} (tx ${txHash}). This address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      setFeedback(`Deploy complete. Contract address saved for sealing and verification.${registryWarning}`, 'success');
     }
   } catch (error) {
     if (error?.code === 'TX_RESULT_INVALID' && usingMeSigner()) {
@@ -987,6 +1230,10 @@ async function deployContract() {
 }
 
 async function sealCurrentPng() {
+  if (state.expectedHash) {
+    setFeedback('Sealing is disabled in a verification link. Use the "Go to sealed.html to seal an image" button.', 'error');
+    return;
+  }
   if (!signerReady()) {
     setFeedback(state.meAddress
       ? 'Reconnect Meta Earth Wallet to sign with it, or connect an EVM wallet to seal the EVM contract.'
@@ -994,7 +1241,7 @@ async function sealCurrentPng() {
     return;
   }
   if (!state.contractAddress) {
-    setFeedback('Deploy VeilnoteSealed first, or paste the deployed contract address in the contract field.', 'error');
+    setFeedback('Deploy WhispmarkSealed first, or paste the deployed contract address in the contract field.', 'error');
     return;
   }
   state.busy = true; refreshButtons(); clearFeedback();
@@ -1005,32 +1252,31 @@ async function sealCurrentPng() {
         throw new Error('Switch the network selector to MEC testnet before sealing.');
       }
       if (!isCwContract(state.contractAddress)) {
-        throw new Error('That is an EVM (0x…) contract address. Deploy the CosmWasm contract with Meta Earth Wallet, or paste its me1… address in the contract field.');
+        throw new Error('This is an EVM (0x…) contract address. Deploy or paste a CosmWasm (me1…) contract, or connect an EVM wallet to seal this one.');
       }
     } else {
       if (isCwContract(state.contractAddress)) {
-        throw new Error('That is a CosmWasm (me1…) contract address. Connect Meta Earth Wallet to seal it, or deploy an EVM contract with your EVM wallet.');
+        throw new Error('This is a CosmWasm (me1…) contract address. Click “Use Meta Earth Wallet (CosmWasm)” to seal it, or clear the contract field and deploy an EVM contract with your connected EVM wallet.');
       }
-      await ensureWalletNetwork();
+      await ensureWalletNetwork({ refreshRpc: true });
     }
 
-    // First writer wins. If this digest is already sealed, never send a second
-    // attestation: another wallet must not be able to replace the original sender.
-    let existing = null;
-    try { existing = await readSealRecord(state.contractAddress, state.hash); } catch { /* best-effort read */ }
-    if (existing?.sealed) {
+    const { existing, errors } = await findExistingSeal(state.hash);
+    if (existing) {
       const identity = senderLabel(existing.sender, cachedMeIdFor(existing.sender));
       const when = existing.timestamp ? ` at ${new Date(Number(existing.timestamp) * 1000).toISOString()}` : '';
+      const registry = registryLabel(existing.contract);
       if (sameAccount(existing.sender, signerAddress)) {
         refreshVerifyLink();
-        showResult(`This PNG is already sealed by this wallet: ${identity}${when} for SHA-256 ${state.hash}. Only the digest and sender address are recorded.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+        showResult(`This PNG is already sealed by this wallet in ${registry}: ${identity}${when} for SHA-256 ${state.hash}. Only the digest and sender address are recorded.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
         setFeedback('Already sealed by this wallet. Nothing more to sign — share the PNG plus the verification link.', 'success');
       } else {
-        setFeedback(`This PNG is already sealed by ${identity}${when}. A file can be sealed only once, so another wallet cannot replace that attestation. Use Verify to check it.`, 'error');
+        setFeedback(`This image is already sealed by ${identity}${when} in ${registry}. A file can be sealed only once across EVM and CosmWasm, so another wallet cannot replace that attestation. Use Verify to check it.`, 'error');
       }
       state.busy = false; refreshButtons();
       return;
     }
+    const registryWarning = crossRegistryWarning(errors);
 
     if (usingMeSigner()) {
       setFeedback('Confirm the seal transaction in Meta Earth Wallet…', 'success');
@@ -1056,8 +1302,8 @@ async function sealCurrentPng() {
         throw new Error(`This PNG was sealed by ${senderLabel(record.sender, cachedMeIdFor(record.sender))} — not this wallet. Your seal was not recorded; the original sender attestation is kept.`);
       }
       refreshVerifyLink();
-      showResult(`Sealed SHA-256 ${state.hash} from ${senderLabel(state.meAddress, cachedMeIdFor(state.meAddress))}${txHash ? ` (tx ${txHash})` : ''}. Only the digest and sender address were recorded.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
-      setFeedback('PNG sealed on MEC testnet. Share the PNG plus the verification link; use the original PNG, not a resized or recompressed copy.', 'success');
+      showResult(`Sealed SHA-256 ${state.hash} from ${senderLabel(state.meAddress, cachedMeIdFor(state.meAddress))}${txHash ? ` (tx ${txHash})` : ''}. Only the digest and sender address were recorded.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      setFeedback(`PNG sealed on MEC testnet. Share the PNG plus the verification link; use the original PNG, not a resized or recompressed copy.${registryWarning}`, 'success');
     } else {
       setFeedback('Confirm the seal transaction in your wallet…', 'success');
       const txHash = await sendTransaction(state.provider, {
@@ -1082,8 +1328,8 @@ async function sealCurrentPng() {
         throw new Error(`This PNG was sealed by ${senderLabel(finalRecord.sender, cachedMeIdFor(finalRecord.sender))} — not this wallet. Your transaction did not record a new seal.`);
       }
       refreshVerifyLink();
-      showResult(`Sealed SHA-256 ${state.hash} from ${senderLabel(state.sender, cachedMeIdFor(state.sender))} (tx ${txHash}). Only the digest and sender address were recorded.\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
-      setFeedback('PNG sealed on MEC testnet. Share the PNG plus the verification link; use the original PNG, not a resized or recompressed copy.', 'success');
+      showResult(`Sealed SHA-256 ${state.hash} from ${senderLabel(state.sender, cachedMeIdFor(state.sender))} (tx ${txHash}). Only the digest and sender address were recorded.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      setFeedback(`PNG sealed on MEC testnet. Share the PNG plus the verification link; use the original PNG, not a resized or recompressed copy.${registryWarning}`, 'success');
     }
   } catch (error) {
     setFeedback(error instanceof Error ? error.message : 'Seal failed.');
@@ -1092,51 +1338,77 @@ async function sealCurrentPng() {
 }
 
 async function verifyCurrentPng() {
-  if (!state.contractAddress) {
-    setFeedback('Deploy VeilnoteSealed first, or paste the deployed contract address in the contract field.', 'error');
+  const contracts = verificationContracts();
+  if (!contracts.length) {
+    setFeedback('Deploy WhispmarkSealed first, or paste the deployed contract address in the contract field.', 'error');
+    return;
+  }
+  if (state.expectedHash && state.hash && state.hash.toLowerCase() !== state.expectedHash.toLowerCase()) {
+    setFeedback('This verification link is for a different PNG. Open the original PNG that came with the link; another image cannot be verified here.', 'error');
+    refreshButtons();
+    return;
+  }
+  const digest = state.expectedHash || state.hash;
+  if (!digest) {
+    setFeedback('Select a PNG or open a verification link that includes a hash.', 'error');
     return;
   }
   state.busy = true; refreshButtons(); clearFeedback();
   try {
-    let sender;
-    let sealedAt;
-    let exists;
-    if (isCwContract(state.contractAddress)) {
-      const record = await verifySealViaLcd(state.contractAddress, state.hash);
-      sender = record.sender;
-      sealedAt = record.timestamp;
-      exists = record.sealed;
-    } else if (usingWalletSigner()) {
-      await ensureWalletNetwork();
-      const result = await callContract(state.provider, {
-        to: state.contractAddress,
-        data: buildVerifyData(state.hash),
-      });
-      ({ sender, sealedAt, exists } = decodeVerifyResult(result));
-    } else {
-      const sdk = await initSdk();
-      [sender, sealedAt, exists] = await sdk.contract.queryEvmContract({
-        contractAddress: state.contractAddress,
-        abi: SEALED_ABI,
-        method: 'verify',
-        args: [state.hash],
-      });
-    }
-    if (!exists) {
-      showResult(`No seal found for SHA-256 ${state.hash}. This file has not been attested on MEC testnet.\n\nCheck that you opened the original PNG. Resizing, screenshotting or recompressing (JPG/WebP) changes the hash and breaks the seal.`);
-    } else {
-      let meId = null;
-      try { meId = await lookupMeId(sender); } catch { /* best effort identity lookup */ }
-      if (meId) {
-        const parsedSender = parseAccountAddress(sender);
-        for (const key of [sender, parsedSender.evm, parsedSender.me]) {
-          if (key) meIdCache.set(key.toLowerCase(), meId);
-        }
+    const attempts = [];
+    for (const contract of contracts) {
+      try {
+        attempts.push({ contract, record: await verifyRecordForContract(contract, digest) });
+      } catch (error) {
+        attempts.push({ contract, error });
       }
-      const identity = senderLabel(sender, meId);
-      showResult(`Seal found: sender ${identity}, sealed at ${new Date(Number(sealedAt) * 1000).toISOString()} for SHA-256 ${state.hash}. The seal proves this PNG matches what the sender sealed.`, { showCopyLink: true });
-      if (ui.resultNext) ui.resultNext.hidden = false;
     }
+    const sealedRecords = attempts
+      .filter((attempt) => attempt.record?.sealed)
+      .map((attempt) => ({ ...attempt.record, contract: attempt.contract }));
+    if (!sealedRecords.length) {
+      const checked = attempts.map((attempt) => registryLabel(attempt.contract)).join(', ');
+      const failed = attempts.filter((attempt) => attempt.error);
+      const failedNote = failed.length
+        ? `\n\nCould not check ${failed.map((attempt) => registryLabel(attempt.contract)).join(', ')}: ${failed[0].error instanceof Error ? failed[0].error.message : 'query failed'}.`
+        : '';
+      showResult(`No seal found for SHA-256 ${digest} in the checked registries: ${checked}.${failedNote}\n\nCheck that you opened the original PNG (resizing/recompressing changes the hash) and that this is the same contract used when the file was sealed. Use the sender's verification link to avoid contract mismatches.`, { showCopyLink: true });
+      setFeedback(failed.length === attempts.length
+        ? `Verification could not be completed: ${failed[0].error instanceof Error ? failed[0].error.message : 'query failed'}`
+        : 'Verification complete — no seal found.', failed.length === attempts.length ? 'error' : 'success');
+      state.busy = false; refreshButtons();
+      return;
+    }
+    const uniqueSenders = [...new Set(sealedRecords.map((record) => String(record.sender || '')).filter(Boolean))];
+    for (const sender of uniqueSenders) {
+      let meId = cachedMeIdFor(sender);
+      if (!meId) {
+        try { meId = await lookupMeId(sender); } catch { /* identity lookup is best effort */ }
+      }
+      cacheMeId(sender, meId);
+    }
+    const primary = primarySealRecord(sealedRecords);
+    const primaryIdentity = senderLabel(primary.sender, cachedMeIdFor(primary.sender));
+    const lines = [
+      `Seal found: sender ${primaryIdentity}, sealed at ${formatSealTime(primary.timestamp)} for SHA-256 ${digest} on ${registryLabel(primary.contract)}.`,
+      'The seal proves this PNG matches what the sender sealed.',
+    ];
+    if (sealedRecords.length > 1) {
+      lines.push('', `Verified ${sealedRecords.length} registries for this PNG digest:`);
+      for (const record of sealedRecords) {
+        lines.push(`• ${registryLabel(record.contract)} · sender ${senderLabel(record.sender, cachedMeIdFor(record.sender))} · ${formatSealTime(record.timestamp)}`);
+      }
+      const sameSender = sealedRecords.every((record) => sameAccount(record.sender, primary.sender));
+      lines.push(sameSender
+        ? 'Both registries attest the same sender identity.'
+        : 'The registries name different sender addresses. Each record is a separate attestation for the same PNG digest, not a replacement or contradiction.');
+    }
+    const missing = attempts.filter((attempt) => !attempt.record?.sealed);
+    if (missing.length) {
+      lines.push('', `No seal record in ${missing.map((attempt) => registryLabel(attempt.contract)).join(', ')}. That is not a contradiction; the seal above remains valid.`);
+    }
+    showResult(lines.join('\n'), { showCopyLink: true });
+    if (ui.resultNext) ui.resultNext.hidden = false;
     setFeedback('Verification complete.', 'success');
   } catch (error) {
     setFeedback(error instanceof Error ? error.message : 'Verification failed.');
@@ -1161,7 +1433,7 @@ async function selectFile(file) {
       setFeedback(
         matches
           ? 'This PNG matches the hash in the shared link.'
-          : 'This PNG does not match the hash in the shared link. The file may have been resized, recompressed or altered, and the seal will not match.',
+          : 'This PNG does not match the hash in the shared link. The file may have been resized, recompressed or altered. This verification link cannot verify a different image.',
         matches ? 'success' : 'error',
       );
     }
@@ -1251,10 +1523,16 @@ ui.account.addEventListener('input', () => {
 });
 ui.contractAddr.addEventListener('input', () => {
   const raw = ui.contractAddr.value.trim();
+  state.registryContracts = [];
   if (!raw) { state.contractAddress = null; persistContractAddress(''); refreshVerifyLink(); refreshButtons(); return; }
   const normalized = normalizeContractAddress(raw);
   if (normalized) setContractAddress(normalized);
   else refreshButtons();
+  if (normalized && !state.expectedHash && ui.sealPanel && !ui.sealPanel.hidden && !contractMatchesSigner()) {
+    setFeedback(usingMeSigner()
+      ? 'That is an EVM (0x…) contract address. Deploy a CosmWasm contract with Meta Earth Wallet, or paste a me1… contract, before sealing.'
+      : 'That is a CosmWasm (me1…) contract address. Deploy an EVM contract with MetaMask, or paste a 0x… contract, before sealing.', 'error');
+  }
 });
 ui.network.addEventListener('change', () => { state.sender = null; state.signerType = null; state.meSigning = false; ui.account.value = ''; refreshButtons(); probeNetwork().catch(() => {}); });
 ui.zone.addEventListener('dragover', (event) => { event.preventDefault(); ui.zone.classList.add('dragover'); });
@@ -1263,6 +1541,7 @@ ui.zone.addEventListener('drop', (event) => { event.preventDefault(); ui.zone.cl
 ui.file.addEventListener('change', (event) => { const file = event.target.files?.[0]; if (file) selectFile(file); });
 ui.chip.querySelector('.remove-file').addEventListener('click', () => { ui.file.value = ''; ui.chip.hidden = true; state.file = null; state.hash = null; ui.hashOut.textContent = 'Not calculated'; refreshButtons(); });
 ui.walletButton?.addEventListener('click', connectPrimaryWallet);
+ui.rpcFixButton?.addEventListener('click', repairWalletRpc);
 ui.meWalletButton?.addEventListener('click', connectMeFromButton);
 ui.wcButton?.addEventListener('click', connectWalletConnect);
 ui.wcProject?.addEventListener('change', () => {
@@ -1280,7 +1559,7 @@ ui.walletChoice?.addEventListener('change', () => {
   if (state.wallet) {
     setWalletStatus(`${shortAddress(state.wallet.address)} · ${walletChainLabel(state.wallet.chainId)} · press Connect to switch to ${chosen?.name || 'this wallet'}`, 'warn');
   } else {
-    setWalletStatus(chosen ? `${chosen.name} selected · press Connect EVM wallet` : 'No wallet connected', '');
+    setWalletStatus(chosen ? `${chosen.name} selected · press Connect Wallet` : 'No wallet connected', '');
   }
 });
 window.addEventListener('eip6963:announceProvider', () => refreshWalletOptions());
@@ -1309,10 +1588,15 @@ ui.copyLink?.addEventListener('click', async () => {
     setFeedback(`Copy this link manually: ${link}`, 'success');
   }
 });
-const initialContract = readContractFromUrl() || readStoredContractAddress() || normalizeContractAddress(SEALED_CONTRACT_ADDRESS);
+const urlContracts = readContractsFromUrl();
+state.registryContracts = urlContracts;
+const initialContract = urlContracts[0] || normalizeContractAddress(SEALED_CONTRACT_ADDRESS) || readStoredContractAddress();
 if (initialContract) setContractAddress(initialContract, { persist: false });
 state.expectedHash = readExpectedHashFromUrl();
-const initialMode = sealedModeFromHash() || ((state.expectedHash || readContractFromUrl()) ? 'verify' : 'seal');
+if (ui.linkNotice) ui.linkNotice.hidden = !state.expectedHash;
+if (ui.startSeal && state.expectedHash) ui.startSeal.href = `sealed.html${location.hash.startsWith('#verify') ? '' : location.hash}`;
+if (state.expectedHash && !state.file) ui.hashOut.textContent = state.expectedHash;
+const initialMode = state.expectedHash ? 'verify' : (sealedModeFromHash() || (readContractFromUrl() ? 'verify' : 'seal'));
 selectSealedMode(initialMode);
 refreshVerifyLink();
 loadPendingHandoff();

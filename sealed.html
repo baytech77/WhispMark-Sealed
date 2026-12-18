@@ -4,144 +4,228 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1320">
-  <meta name="description" content="Whispmark Sealed. Hash a finished PNG and record its SHA-256 digest plus the sender address on ME Network. Notes, passwords and keys never touch the chain.">
+  <meta name="description" content="Whispmark Sealed. Hash a finished PNG and record its SHA256 digest plus the sender address on ME Network. Notes, passwords and keys never touch the chain.">
   <title>Whispmark Sealed | PNG attestation on ME Network</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%230b1320'/%3E%3Cpath d='M8 20s4.5-8 12-8 12 8 12 8-4.5 8-12 8S8 20 8 20Z' fill='none' stroke='%237ce0c3' stroke-width='2.5'/%3E%3Ccircle cx='20' cy='20' r='3.5' fill='%237ce0c3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="sealed.css">
+  <link rel="stylesheet" href="tailwind.css">
   <script type="module" src="sealed.js" defer></script>
 </head>
-<body>
-  <div class="ambient ambient-one" aria-hidden="true"></div>
-  <div class="ambient ambient-two" aria-hidden="true"></div>
-  <header class="topbar">
-    <a class="brand" href="app.html" aria-label="Whispmark home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
-      <span>whispmark<span class="brand-dot">.</span></span>
-    </a>
-    <div class="privacy-pill" id="sealed-net-pill" title="Live ME Network connection"><span class="status-dot pending" id="sealed-net-dot"></span> <span id="sealed-net-status">ME testnet · connecting…</span></div>
+<body class="relative min-h-screen overflow-x-hidden bg-ink text-fg">
+  <div class="pointer-events-none fixed inset-0 -z-10 bg-glow" aria-hidden="true"></div>
+  <div class="pointer-events-none fixed inset-0 -z-10 bg-grid bg-[length:42px_42px] opacity-40 [mask-image:radial-gradient(circle_at_50%_-10%,black,transparent_70%)]" aria-hidden="true"></div>
+
+  <header class="sticky top-0 z-40 border-b border-line/60 bg-ink/70 backdrop-blur-xl">
+    <div class="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-5 sm:px-8">
+      <a class="inline-flex shrink-0 items-center gap-2.5" href="index.html" aria-label="Whispmark home">
+        <span class="grid h-9 w-9 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 32 32" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
+        <span class="text-lg font-extrabold tracking-tight">whispmark<span class="text-mint">.</span></span>
+        <span class="hidden rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-accentbright sm:inline">sealed</span>
+      </a>
+      <div class="flex min-w-0 items-center gap-2 sm:gap-3">
+        <a class="hidden rounded-xl border border-line px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:border-mint/40 hover:text-fg sm:inline-flex" href="app.html">Open app</a>
+        <div class="privacy-pill inline-flex min-w-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-panel/70 px-3 py-1.5 text-[11px] font-medium text-muted" id="sealed-net-pill" title="Live ME Network connection"><span class="status-dot pending" id="sealed-net-dot"></span> <span class="min-w-0 truncate" id="sealed-net-status">ME testnet · connecting…</span></div>
+      </div>
+    </div>
   </header>
 
   <main id="top">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="eyebrow"><span class="eyebrow-line"></span> WHISPMARK SEALED <span class="eyebrow-line"></span></div>
-      <h1 id="hero-title">Seal a PNG.<br>Prove <span>who sent it.</span></h1>
-      <p class="hero-copy">Hash a finished Whispmark PNG and record the SHA-256 digest plus your address on ME Network. A recipient can verify the sender and detect tampering before decrypting. The note, password and key stay off-chain.</p>
+    <section class="mx-auto max-w-3xl px-5 pb-8 pt-12 text-center sm:px-8 sm:pt-16" aria-labelledby="hero-title">
+      <div class="inline-flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5"><span class="label-mono text-mint">Whispmark sealed</span></div>
+      <h1 id="hero-title" class="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-balance sm:text-5xl">Seal a PNG.<br>Prove <span class="bg-gradient-to-r from-mint to-accent bg-clip-text text-transparent">who sent it.</span></h1>
+      <p class="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted">Hash a finished Whispmark PNG and record the SHA256 digest plus your address on ME Network. A recipient can verify the sender and detect tampering before decrypting. The note, password and key stay off chain.</p>
     </section>
 
-    <section class="workspace" aria-label="Sealed workflow">
-      <div class="mode-switch" role="tablist" aria-label="Choose an action">
-        <button class="mode-tab active" id="seal-tab" role="tab" aria-selected="true" aria-controls="seal-panel" data-mode="seal"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg> Deploy &amp; seal PNG</button>
-        <button class="mode-tab" id="verify-tab" role="tab" aria-selected="false" aria-controls="verify-panel" data-mode="verify"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-4.5 7-4.5 7 4.5 7 4.5-2.6 4.5-7 4.5S3 10 3 10Z"/><circle cx="10" cy="10" r="1.8"/></svg> Verify a seal</button>
-      </div>
-      <div class="app-panel" id="sealed-panel">
-        <div class="panel-heading">
-          <div><div class="step-label"><span>01</span> PNG</div><h2>Choose the finished PNG</h2><p>The digest is computed locally in your browser. The same file is used to deploy &amp; seal or to verify a shared seal.</p></div>
-          <div class="format-tag"><span class="tiny-shield">✓</span> SHA-256</div>
-        </div>
-        <label class="dropzone" id="sealed-dropzone" for="sealed-file">
-          <input id="sealed-file" type="file" accept="image/png,.png" hidden>
-          <span class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
-          <span class="drop-title">Drop your finished PNG here</span>
-          <span class="drop-subtitle">or <span class="browse-link">browse files</span> · PNG only</span>
-          <span class="file-chip" id="sealed-file-chip" hidden><span class="file-chip-icon">▧</span><span class="file-chip-name"></span><button type="button" class="remove-file" aria-label="Remove selected image">×</button></span>
-        </label>
-        <div class="sealed-hash-row"><span class="capacity-icon">↗</span><span class="sealed-hash-label">SHA-256</span><code id="sealed-hash">Not calculated</code></div>
-        <p class="sealed-warning"><strong>Share the original PNG.</strong> Resizing, screenshotting or recompressing (JPG/WebP, chat apps) changes the SHA-256 hash and breaks both the seal and the hidden note. If you open a shared link, select the received PNG to confirm its hash matches. A matching hash proves the file is the one the sender sealed — it does not prove the note is true.</p>
-
-        <div class="form-grid">
-          <div class="field field-wide">
-            <div class="label-row"><label for="sealed-account">Account address</label><span class="field-note">Auto-filled · me1… or 0x…</span></div>
-            <input id="sealed-account" type="text" placeholder="Paste an ME address (me1…) or EVM address (0x…) to show its ME ID; connect a wallet to sign" autocomplete="off" spellcheck="false">
-            <div class="sealed-me-row"><span class="sealed-hash-label">ME ID</span><code id="sealed-me-address">Connect or enter an address to show its ME ID</code></div>
-          </div>
-          <div class="field">
-            <div class="label-row"><label for="sealed-network">Network</label></div>
-            <select id="sealed-network"><option value="testnet" selected>MEC testnet (chain 400)</option><option value="mainnet">ME mainnet</option></select>
-          </div>
-          <div class="field">
-            <div class="label-row"><label for="sealed-contract-address">WhispmarkSealed contract</label></div>
-            <input id="sealed-contract-address" type="text" placeholder="0x… deployed address (auto-filled after deploy, or paste one)" autocomplete="off" spellcheck="false">
-          </div>
+    <section class="mx-auto max-w-3xl px-5 pb-16 sm:px-8" aria-label="Sealed workflow">
+      <div class="workspace panel p-4 shadow-card sm:p-7">
+        <div class="mode-switch" role="tablist" aria-label="Choose an action">
+          <button class="mode-tab active" id="seal-tab" role="tab" aria-selected="true" aria-controls="seal-panel" data-mode="seal"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3v14M3 10h14"/></svg> Deploy &amp; seal PNG</button>
+          <button class="mode-tab" id="verify-tab" role="tab" aria-selected="false" aria-controls="verify-panel" data-mode="verify"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10s2.6-4.5 7-4.5 7 4.5 7 4.5-2.6 4.5-7 4.5S3 10 3 10Z"/><circle cx="10" cy="10" r="1.8"/></svg> Verify a seal</button>
         </div>
 
-        <section class="sealed-mode-panel" id="seal-panel" role="tabpanel" aria-labelledby="seal-tab">
-        <section class="wallet-card" id="sealed-wallet-card" aria-labelledby="sealed-wallet-title">
-          <div class="wallet-head">
-            <div>
-              <div class="step-label"><span>02</span> WALLET</div>
-              <h3 id="sealed-wallet-title">Connect an EVM wallet to deploy</h3>
+        <div class="app-panel mt-6" id="sealed-panel">
+          <div class="panel-heading">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div class="step-label inline-flex items-center gap-2 rounded-full border border-line bg-inkdeep px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-mint"><span class="text-mintdim">01</span> PNG</div>
+                <h2 class="mt-3 text-xl font-bold tracking-tight">Choose the finished PNG</h2>
+                <p class="mt-1.5 max-w-xl text-sm leading-relaxed text-muted">The digest is computed locally in your browser. The same file is used to deploy &amp; seal or to verify a shared seal.</p>
+              </div>
+              <div class="format-tag inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-mint/25 bg-mint/10 px-3 py-1.5 font-mono text-[10px] font-medium text-mint"><span class="tiny-shield" aria-hidden="true">✓</span> SHA256</div>
             </div>
-            <button class="wallet-button" id="sealed-wallet-button" type="button">Connect EVM wallet</button>
           </div>
-          <p class="wallet-copy">Connect an EVM wallet such as MetaMask, Rabby, Trust or Coinbase to deploy the Solidity contract in a single transaction and seal with <code>eth_sendTransaction</code> — no private-key import. The Meta Earth Wallet extension is still supported for CosmWasm signing via the second button. Verifying a shared file needs no signer at all.</p>
-          <div class="wallet-picker" id="sealed-wallet-picker" hidden>
-            <label for="sealed-wallet-choice">Wallet to connect</label>
-            <select id="sealed-wallet-choice"></select>
-          </div>
-          <div class="wallet-status" id="sealed-wallet-status" role="status" aria-live="polite"><span class="wallet-status-dot pending" id="sealed-wallet-dot"></span><span id="sealed-wallet-status-text">No wallet connected</span></div>
-          <button class="wallet-button wallet-secondary" id="sealed-me-wallet-button" type="button">Use Meta Earth Wallet (CosmWasm)</button>
-          <p class="wallet-install">Primary path: any injected EIP-1193 wallet (MetaMask, Rabby, Trust, Coinbase…). Optional: the <a id="sealed-get-me-wallet" href="https://chromewebstore.google.com/detail/meta-earth-wallet/baokghoddjopfpobfonciijjedpfbnfc" target="_blank" rel="noopener noreferrer">Meta Earth Wallet</a> extension adds CosmWasm signing. If a wallet is not installed, install it and refresh.</p>
-          <details class="wallet-manual" id="sealed-wc-details">
-            <summary>Connect with WalletConnect (optional)</summary>
-            <label class="wallet-rpc-label" for="sealed-wc-project">WalletConnect (Reown) Project ID</label>
-            <input id="sealed-wc-project" type="text" autocomplete="off" spellcheck="false" placeholder="Project ID from cloud.reown.com">
-            <button class="wallet-button" id="sealed-wc-button" type="button" style="width:100%;margin-top:9px">Connect with WalletConnect</button>
-            <p class="wallet-note">Create a free Project ID at cloud.reown.com, paste it here, then scan the QR code with a MEC testnet wallet. The ID is saved in this browser only.</p>
-          </details>
-          <details class="wallet-manual">
-            <summary>Network details and manual setup</summary>
-            <dl class="wallet-facts">
-              <div><dt>Network name</dt><dd>Meta Earth Testnet</dd></div>
-              <div><dt>Chain ID</dt><dd>400 (0x190)</dd></div>
-              <div><dt>Currency</dt><dd>MEC</dd></div>
-              <div><dt>EVM RPC</dt><dd><code id="sealed-rpc-value">http://118.175.0.249:8545</code></dd></div>
-              <div><dt>Explorer</dt><dd><a href="https://www.explorer-testnet.me" target="_blank" rel="noopener noreferrer">explorer-testnet.me</a></dd></div>
-            </dl>
-            <label class="wallet-rpc-label" for="sealed-rpc-override">Custom EVM RPC (optional)</label>
-            <input id="sealed-rpc-override" type="url" inputmode="url" spellcheck="false" placeholder="https://your-https-evm-rpc.example.com">
-            <p class="wallet-note">Meta Earth publishes this testnet EVM RPC over plain HTTP only, so some wallets (mostly mobile or HTTPS-only ones) will refuse to add it, and browsers block HTTP calls from an HTTPS page. If yours does, paste an HTTPS EVM RPC for the same chain above and connect again; it is used for both the wallet and the deploy/seal/verify calls. The official Cosmos RPC https://beta-hub-26657.explorer-testnet.me is not an EVM endpoint and will not work here.</p>
-          </details>
-        </section>
+          <label class="dropzone mt-5" id="sealed-dropzone" for="sealed-file">
+            <input id="sealed-file" type="file" accept="image/png,.png" hidden>
+            <span class="upload-icon grid h-12 w-12 place-items-center rounded-2xl border border-mint/25 bg-mint/10 text-mint"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
+            <span class="drop-title text-sm font-semibold text-fg">Drop your finished PNG here</span>
+            <span class="drop-subtitle text-xs text-muted">or <span class="browse-link font-medium text-mint underline-offset-2 hover:underline">browse files</span> · PNG only</span>
+            <span class="file-chip" id="sealed-file-chip" hidden><span class="file-chip-icon text-lg text-mint" aria-hidden="true">▧</span><span class="file-chip-name max-w-[70%] truncate text-xs text-fg"></span><button type="button" class="remove-file grid h-7 w-7 place-items-center rounded-lg border border-line bg-inkdeep text-sm text-muted transition-colors hover:border-danger/40 hover:text-danger" aria-label="Remove selected image">×</button></span>
+          </label>
 
-        <div class="action-row sealed-actions">
-          <button class="primary-button" id="sealed-deploy-button" type="button" disabled><span class="button-label">Deploy contract</span><span class="button-spinner" aria-hidden="true"></span></button>
-          <button class="primary-button" id="sealed-seal-button" type="button" disabled><span class="button-label">Seal PNG on ME</span><span class="button-spinner" aria-hidden="true"></span></button>
+          <div class="sealed-hash-row mt-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-inkdeep px-3.5 py-2.5"><span class="capacity-icon text-mint" aria-hidden="true">↗</span><span class="sealed-hash-label label-mono whitespace-nowrap">SHA256</span><code class="hash" id="sealed-hash">Not calculated</code></div>
+          <p class="sealed-warning mt-4 rounded-xl border border-mint/20 bg-mint/[.05] px-4 py-3 text-xs leading-relaxed text-muted"><strong class="font-semibold text-mintbright">Share the original PNG.</strong> Resizing, screenshotting or recompressing (JPG/WebP, chat apps) changes the SHA256 hash and breaks both the seal and the hidden note. If you open a shared link, select the received PNG to confirm its hash matches. A matching hash proves the file is the one the sender sealed — it does not prove the note is true.</p>
+
+          <div class="form-grid mt-5 grid gap-4 sm:grid-cols-2">
+            <div class="field field-wide sm:col-span-2">
+              <div class="label-row flex items-center justify-between gap-3">
+                <label class="text-sm font-medium text-fg" for="sealed-account">Account address</label>
+                <span class="field-note font-mono text-[10px] text-faint">Auto filled · me1… or 0x…</span>
+              </div>
+              <input class="field-input mt-2" id="sealed-account" type="text" placeholder="Paste an ME address (me1…) or EVM address (0x…) to show its ME ID; connect a wallet to sign" autocomplete="off" spellcheck="false">
+              <div class="sealed-me-row mt-2.5 flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-inkdeep/70 px-3 py-2"><span class="sealed-hash-label label-mono whitespace-nowrap">ME ID</span><code class="hash text-[10.5px] text-mint" id="sealed-me-address">Connect or enter an address to show its ME ID</code></div>
+            </div>
+            <div class="field">
+              <div class="label-row flex items-center justify-between gap-3"><label class="text-sm font-medium text-fg" for="sealed-network">Network</label></div>
+              <select class="field-input mt-2" id="sealed-network"><option value="testnet" selected>MEC testnet (chain 400)</option><option value="mainnet">ME mainnet</option></select>
+            </div>
+            <div class="field">
+              <div class="label-row flex items-center justify-between gap-3"><label class="text-sm font-medium text-fg" for="sealed-contract-address">WhispmarkSealed contract</label></div>
+              <input class="field-input mt-2" id="sealed-contract-address" type="text" placeholder="0x… deployed address (auto-filled after deploy, or paste one)" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+
+          <section class="sealed-mode-panel mt-6" id="seal-panel" role="tabpanel" aria-labelledby="seal-tab">
+            <section class="wallet-card rounded-2xl border border-line2 bg-gradient-to-br from-panel2/90 to-panel/90 p-4 sm:p-5" id="sealed-wallet-card" aria-labelledby="sealed-wallet-title">
+              <div class="wallet-head flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div class="step-label inline-flex items-center gap-2 rounded-full border border-line bg-inkdeep px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-accentbright"><span class="text-accent">02</span> Wallet</div>
+                  <h3 class="mt-2.5 text-base font-bold tracking-tight" id="sealed-wallet-title">Connect an EVM wallet to deploy</h3>
+                </div>
+                <div class="flex shrink-0 gap-2">
+                  <button class="wallet-button wallet-secondary inline-flex items-center justify-center rounded-xl border border-line bg-transparent px-3.5 py-2 text-xs font-semibold text-muted transition-colors hover:border-mint/40 hover:text-mint disabled:cursor-not-allowed disabled:opacity-50" id="sealed-rpc-fix-button" type="button" disabled>Fix MetaMask RPC</button>
+                  <button class="wallet-button inline-flex items-center justify-center rounded-xl border border-mint/40 bg-mint/10 px-3.5 py-2 text-xs font-bold text-mint transition-colors hover:bg-mint/15 [&.connected]:border-mint/60 [&.connected]:bg-mint/15 disabled:cursor-not-allowed disabled:opacity-50" id="sealed-wallet-button" type="button">Connect Wallet</button>
+                </div>
+              </div>
+              <p class="wallet-copy mt-2.5 text-xs leading-relaxed text-muted">Connect an EVM wallet such as MetaMask, Rabby, Trust or Coinbase to deploy the Solidity contract in a single transaction and seal with <code class="font-mono text-[11px] text-mintbright">eth_sendTransaction</code> — no private key import. The Meta Earth Wallet extension is still supported for CosmWasm signing via the second button. Verifying a shared file needs no signer at all.</p>
+
+              <div class="mt-3 space-y-3">
+                <div class="wallet-picker flex flex-col gap-1.5" id="sealed-wallet-picker" hidden>
+                  <label class="label-mono" for="sealed-wallet-choice">Wallet to connect</label>
+                  <select class="field-input" id="sealed-wallet-choice"></select>
+                </div>
+                <div class="wallet-status" id="sealed-wallet-status" role="status" aria-live="polite"><span class="wallet-status-dot pending" id="sealed-wallet-dot"></span><span id="sealed-wallet-status-text">No wallet connected</span></div>
+                <button class="wallet-button wallet-secondary inline-flex w-full items-center justify-center rounded-xl border border-line bg-transparent px-3.5 py-2 text-xs font-semibold text-muted transition-colors hover:border-mint/40 hover:text-mint disabled:cursor-not-allowed disabled:opacity-50" id="sealed-me-wallet-button" type="button">Use Meta Earth Wallet (CosmWasm)</button>
+                <p class="wallet-install text-[11px] leading-relaxed text-faint">Primary path: any injected EIP-1193 wallet (MetaMask, Rabby, Trust, Coinbase…). Optional: the <a class="text-mint underline-offset-2 hover:underline" id="sealed-get-me-wallet" href="https://chromewebstore.google.com/detail/meta-earth-wallet/baokghoddjopfpobfonciijjedpfbnfc" target="_blank" rel="noopener noreferrer">Meta Earth Wallet</a> extension adds CosmWasm signing. If a wallet is not installed, install it and refresh.</p>
+
+                <details class="wallet-manual rounded-xl border border-line bg-inkdeep/50 px-3.5 py-2.5" id="sealed-wc-details">
+                  <summary class="cursor-pointer text-[11px] font-medium text-muted transition-colors hover:text-fg">Connect with WalletConnect (optional)</summary>
+                  <div class="mt-3 space-y-2">
+                    <label class="wallet-rpc-label label-mono block" for="sealed-wc-project">WalletConnect (Reown) Project ID</label>
+                    <input class="field-input font-mono text-xs" id="sealed-wc-project" type="text" autocomplete="off" spellcheck="false" placeholder="Project ID from cloud.reown.com">
+                    <button class="wallet-button inline-flex w-full items-center justify-center rounded-xl border border-mint/40 bg-mint/10 px-3.5 py-2 text-xs font-semibold text-mint transition-colors hover:bg-mint/15 disabled:cursor-not-allowed disabled:opacity-50" id="sealed-wc-button" type="button">Connect with WalletConnect</button>
+                    <p class="wallet-note text-[11px] leading-relaxed text-faint">Create a free Project ID at cloud.reown.com, paste it here, then scan the QR code with a MEC testnet wallet. The ID is saved in this browser only.</p>
+                  </div>
+                </details>
+
+                <details class="wallet-manual rounded-xl border border-line bg-inkdeep/50 px-3.5 py-2.5">
+                  <summary class="cursor-pointer text-[11px] font-medium text-muted transition-colors hover:text-fg">Network details and manual setup</summary>
+                  <dl class="wallet-facts mt-3 space-y-1.5">
+                    <div class="flex items-center justify-between gap-3 text-[11px]"><dt class="text-faint">Network name</dt><dd class="text-fg">Meta Earth Testnet</dd></div>
+                    <div class="flex items-center justify-between gap-3 text-[11px]"><dt class="text-faint">Chain ID</dt><dd class="font-mono text-fg">400 (0x190)</dd></div>
+                    <div class="flex items-center justify-between gap-3 text-[11px]"><dt class="text-faint">Currency</dt><dd class="text-fg">MEC</dd></div>
+                    <div class="flex items-center justify-between gap-3 text-[11px]"><dt class="text-faint">EVM RPC</dt><dd class="text-right"><code class="font-mono text-[10.5px] text-mintbright" id="sealed-rpc-value">same-origin /evm-rpc proxy (Hub HTTPS upstream)</code></dd></div>
+                    <div class="flex items-center justify-between gap-3 text-[11px]"><dt class="text-faint">Explorer</dt><dd><a class="font-mono text-[10.5px] text-mint underline-offset-2 hover:underline" href="https://www.explorer-testnet.me" target="_blank" rel="noopener noreferrer">explorer-testnet.me</a></dd></div>
+                  </dl>
+                  <div class="mt-3 space-y-2">
+                    <label class="wallet-rpc-label label-mono block" for="sealed-rpc-override">Custom EVM RPC (optional)</label>
+                    <input class="field-input font-mono text-xs" id="sealed-rpc-override" type="url" inputmode="url" spellcheck="false" placeholder="https://your-https-evm-rpc.example.com">
+                    <p class="wallet-note text-[11px] leading-relaxed text-faint">The Hub testnet EVM RPC is HTTPS, so it works from HTTPS pages and with mobile/HTTPS-only wallets. If MetaMask says `eth_getBlockByNumber` returned too many errors, connect the wallet and click **Fix MetaMask RPC** to re-approve this endpoint. Paste another HTTPS EVM RPC for chain 400 above only if you want to use a different endpoint; it is used for the wallet, deploy, seal and verify calls. The Cosmos RPC https://beta-hub-26657.explorer-testnet.me is not an EVM endpoint and will not work here.</p>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <div class="action-row sealed-actions mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <button class="primary-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glowSm transition enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" id="sealed-deploy-button" type="button" disabled><span class="button-label">Deploy contract</span><span class="button-spinner" aria-hidden="true"></span></button>
+              <button class="primary-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glowSm transition enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" id="sealed-seal-button" type="button" disabled><span class="button-label">Seal PNG on ME</span><span class="button-spinner" aria-hidden="true"></span></button>
+            </div>
+            <!----
+            <div class="sealed-link-row mt-4 rounded-xl border border-accent/25 bg-accent/[.06] px-4 py-3" id="sealed-link-row" hidden>
+              <div class="sealed-link-head label-mono mb-1.5">Recipient verification link</div>
+              <a class="hash text-accentbright no-underline hover:underline" id="sealed-verify-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div> -->
+          </section>
+
+          <section class="sealed-mode-panel mt-6" id="verify-panel" role="tabpanel" aria-labelledby="verify-tab" hidden>
+            <div class="sealed-section-head rounded-2xl border border-line bg-inkdeep/50 p-4">
+              <div class="step-label inline-flex items-center gap-2 rounded-full border border-line bg-panel px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-mint"><span class="text-mintdim">02</span> Verify</div>
+              <h3 class="mt-2.5 text-base font-bold tracking-tight">Check a shared seal</h3>
+              <p class="mt-1 text-xs leading-relaxed text-muted">Open a verification link or paste the contract address, then select the received PNG. Verification checks every registry included in the link (EVM and CosmWasm), needs no wallet, and never decrypts the note.</p>
+            </div>
+            <div class="sealed-link-notice mt-4 rounded-xl border border-accent/25 bg-accent/[.06] px-4 py-3" id="sealed-link-notice" hidden>
+              <p class="text-xs leading-relaxed text-muted"><strong class="font-semibold text-fg">This is a verification link.</strong> Sealing is disabled here so this link cannot seal a different image. To seal a PNG, use the button below.</p>
+              <a class="download-button mt-3 inline-flex items-center gap-2 rounded-lg border border-mint/40 bg-mint/10 px-3.5 py-2 text-xs font-semibold text-mint transition-colors hover:bg-mint/15" id="sealed-start-seal" href="sealed.html">Go to sealed.html to seal an image</a>
+            </div>
+            <div class="action-row sealed-actions mt-5 flex">
+              <button class="primary-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glowSm transition enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" id="sealed-verify-button" type="button" disabled><span class="button-label">Verify seal</span><span class="button-spinner" aria-hidden="true"></span></button>
+            </div>
+          </section>
+
+          <div class="feedback" id="sealed-feedback" role="status" aria-live="polite" hidden></div>
+          <section class="result-section mt-5 border-t border-line pt-5" id="sealed-result" hidden>
+            <div class="result-title flex items-center gap-3"><span class="success-check grid h-8 w-8 place-items-center rounded-full border border-mint/40 bg-mint/15 text-sm text-mint" aria-hidden="true">✓</span><div><strong class="block text-sm font-semibold text-fg">Result</strong><span class="text-xs text-muted">Details below.</span></div></div>
+            <pre class="sealed-result-text hash mt-3 whitespace-pre-wrap break-all" id="sealed-result-text"></pre>
+            <div class="result-actions mt-3" id="sealed-result-actions" hidden>
+              <button class="copy-button inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:border-mint/40 hover:text-mint" id="sealed-copy-link" type="button">Copy verification link</button>
+            </div>
+            <div class="result-next mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] leading-relaxed text-muted" id="sealed-result-next" hidden>
+              <span>Next:</span>
+              <a class="inline-flex items-center gap-1.5 rounded-lg border border-mint/40 bg-mint/10 px-3 py-1.5 text-[11px] font-semibold text-mint transition-colors hover:bg-mint/15" id="sealed-decrypt-link" href="app.html#decode-panel">Click here</a>
+              <span>to decrypt the note with your password.</span>
+            </div>
+          </section>
         </div>
-        <div class="sealed-link-row" id="sealed-link-row" hidden>
-          <div class="sealed-link-head"><span>Recipient verification link</span></div>
-          <a id="sealed-verify-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-        </div>
-        </section>
-        <section class="sealed-mode-panel" id="verify-panel" role="tabpanel" aria-labelledby="verify-tab" hidden>
-          <div class="sealed-section-head">
-            <div class="step-label"><span>02</span> VERIFY</div>
-            <h3>Check a shared seal</h3>
-            <p>Open a verification link or paste the contract address, then select the received PNG. Verifying reads the chain and needs no wallet; it never decrypts the note.</p>
-          </div>
-          <div class="action-row sealed-actions">
-            <button class="primary-button" id="sealed-verify-button" type="button" disabled><span class="button-label">Verify seal</span><span class="button-spinner" aria-hidden="true"></span></button>
-          </div>
-        </section>
-        <div class="feedback" id="sealed-feedback" role="status" aria-live="polite" hidden></div>
-        <section class="result-section" id="sealed-result" hidden>
-          <div class="result-title"><span class="success-check">✓</span><div><strong>Result</strong><span>Details below.</span></div></div>
-          <pre id="sealed-result-text" class="sealed-result-text"></pre>
-          <div class="result-actions" id="sealed-result-actions" hidden>
-            <button class="copy-button" id="sealed-copy-link" type="button">Copy verification link</button>
-          </div>
-          <p class="result-next" id="sealed-result-next" hidden>Next: open <a id="sealed-decrypt-link" href="app.html#decode-panel">app.html#decode-panel</a> to decrypt the note with its password.</p>
-        </section>
+
+        <div class="panel-footer mt-6 flex flex-col gap-2 border-t border-line pt-4 text-xs text-faint sm:flex-row sm:items-center sm:justify-between"><span class="inline-flex items-center gap-1.5"><span class="footer-lock text-mint" aria-hidden="true">⌑</span> Only the SHA256 digest and sender address are recorded. Notes, passwords and keys never go on chain.</span><span class="signature font-mono text-[10px] tracking-widest">POWERED BY <strong class="font-semibold text-muted">BAYTECH77</strong></span></div>
       </div>
-      <div class="panel-footer"><span><span class="footer-lock">⌑</span> Only the SHA-256 digest and sender address are recorded. Notes, passwords and keys never go on-chain.</span><span class="signature">POWERED BY <strong>BAYTECH77</strong></span></div>
     </section>
 
-    <section class="how-it-works" aria-label="How Whispmark Sealed protects your message">
-      <div class="how-item"><span class="how-icon icon-shield"><svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Digest only</strong><p>The contract stores a 32-byte SHA-256 hash and the sender address. Nothing else fits.</p></div></div>
-      <div class="how-item"><span class="how-icon icon-pixels"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zm4 4h2v2h-2zm0-4h2v2h-2zm-4 4h2v2h-2z"/></svg></span><div><strong>First writer wins</strong><p>Re-sealing the same hash is rejected, so the original sender attestation cannot be overwritten.</p></div></div>
-          <div class="how-item"><span class="how-icon icon-device"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9 17h6"/></svg></span><div><strong>Wallet signing</strong><p>Deploy and seal with an EVM wallet on chain 400 (one transaction) or the Meta Earth Wallet extension (CosmWasm); verify with the link or SDK.</p></div></div>
+    <section class="mx-auto max-w-5xl px-5 pb-16 sm:px-8" aria-label="How Whispmark Sealed protects your message">
+      <div class="how-it-works grid gap-4 md:grid-cols-3">
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-shield grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong class="text-sm font-semibold text-fg">Digest only</strong><p class="mt-1 text-xs leading-relaxed text-muted">The contract stores a 32 byte SHA256 hash and the sender address. Nothing else fits.</p></div></div>
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-pixels grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zm4 4h2v2h-2zm0-4h2v2h-2zm-4 4h2v2h-2z"/></svg></span><div><strong class="text-sm font-semibold text-fg">First writer wins</strong><p class="mt-1 text-xs leading-relaxed text-muted">An image can be sealed only once across EVM and CosmWasm. Available registries are checked before sealing; if one is unreachable, the selected contract still rejects duplicate seals.</p></div></div>
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-device grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9 17h6"/></svg></span><div><strong class="text-sm font-semibold text-fg">Wallet signing</strong><p class="mt-1 text-xs leading-relaxed text-muted">Deploy and seal with an EVM wallet on chain 400 (one transaction) or the Meta Earth Wallet extension (CosmWasm); verify with the link or SDK.</p></div></div>
+      </div>
     </section>
-    <footer class="site-footer"><span>WHISPMARK SEALED <span>·</span> A PRIVATE NOTE, ATTESTED IN PLAIN SIGHT</span><span>Separate from the embed/decode app. Re-saving the PNG changes its hash and breaks the seal.</span></footer>
-  </main>
+    </main>
+
+  <footer class="border-t border-line/60 bg-inkdeep/50">
+    <div class="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10 sm:px-8 lg:flex-row lg:items-start lg:justify-between">
+      <div class="max-w-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="grid h-9 w-9 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 32 32" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
+          <span class="text-lg font-extrabold tracking-tight">whispmark<span class="text-mint">.</span></span>
+        </div>
+        <p class="mt-3 text-sm leading-relaxed text-muted">Hide encrypted messages inside PNG images, then seal the image hash on ME Network so recipients can verify the sender and detect tampering.</p>
+      </div>
+      <div>
+        <p class="label-mono mb-3">Contact</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="mailto:micholu77@gmail.com" aria-label="Email Whispmark">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m22 7-8.97 6.3a1.8 1.8 0 0 1-2.06 0L2 7"/></svg>
+            <span>Email</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://wa.me/whispmark" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.94 11.94 0 0 0 12.02 0C5.4 0 .02 5.37.02 12c0 2.12.55 4.18 1.6 6.01L0 24l6.15-1.6A11.95 11.95 0 0 0 12.01 24h.01c6.62 0 12-5.38 12-12 0-3.2-1.25-6.21-3.5-8.52ZM12.02 21.8h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.22-3.65.95.97-3.56-.24-.37a9.86 9.86 0 0 1-1.52-5.22c0-5.46 4.45-9.9 9.92-9.9 2.65 0 5.14 1.03 7.01 2.9a9.84 9.84 0 0 1 2.9 7.02c0 5.46-4.45 9.9-9.97 9.9Zm5.44-7.43c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.47-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.5h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.49 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.2 5.08 4.49.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>
+            <span>WhatsApp</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://t.me/whispmark" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.62a1.2 1.2 0 0 0-1.22-.2L2.7 11.45a1.2 1.2 0 0 0 .04 2.24l4.72 1.58 1.83 5.77c.1.32.35.57.67.67.09.03.19.04.29.04.24 0 .47-.07.67-.2l2.7-1.86 4.37 3.2c.21.15.46.23.71.23.14 0 .28-.02.41-.07.37-.13.64-.45.71-.84l2.47-16.39c.07-.46-.11-.92-.48-1.2ZM9.45 14.6l-.72 3.02-.96-3.03 8.96-6.82-7.28 6.83Z"/></svg>
+            <span>Telegram</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://github.com/baytech77" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.42-4.04-1.42-.55-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.31-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.23-3.23-.12-.3-.53-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.46 11.46 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.88.12 3.18.77.84 1.23 1.92 1.23 3.23 0 4.62-2.8 5.64-5.48 5.94.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.58A12 12 0 0 0 12 .5Z"/></svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+        <p class="mt-4 text-xs text-faint"><a class="transition-colors hover:text-mint" href="mailto:micholu77@gmail.com">micholu77@gmail.com</a></p>
+      </div>
+    </div>
+    <div class="border-t border-line/50">
+      <div class="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-4 text-[11px] text-faint sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <span class="font-mono tracking-widest">WHISPMARK <span class="text-line">·</span> A PRIVATE NOTE IN PLAIN SIGHT</span>
+        <span>© 2026 Whispmark. Built by BAYTECH77.</span>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

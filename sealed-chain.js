@@ -14,6 +14,7 @@ const WASM_PATH = './contracts/cosmwasm/artifacts/veilnote_sealed.wasm';
 const LCD_BASE = '/me-lcd';
 const DEPLOY_LABEL = 'whispmark-sealed';
 const ME_ADDRESS_RE = /^me1[0-9a-z]{20,}$/i;
+const KNOWN_CODE_IDS = ['151'];
 
 function bytesToBase64(bytes) {
   let binary = '';
@@ -28,24 +29,65 @@ function base64Url(value) {
   return value.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+async function sha256Hex(bytes) {
+  try {
+    if (!globalThis.crypto?.subtle) return '';
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '';
+  }
+}
+
+export async function loadSealedWasm() {
+  const url = new URL(WASM_PATH, import.meta.url);
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Could not load the contract bytecode (${res.status}).`);
+  const buffer = await res.arrayBuffer();
+  if (!buffer.byteLength) throw new Error('The contract bytecode file is empty.');
+  const bytes = new Uint8Array(buffer);
+  return { base64: bytesToBase64(bytes), sha256: await sha256Hex(bytes) };
+}
+
 function asString(value) {
   if (typeof value === 'string') return value.trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
 }
 
-async function lcdJson(path, { signal } = {}) {
-  const res = await fetch(`${LCD_BASE}${path}`, { headers: { accept: 'application/json' }, signal });
-  const text = await res.text();
-  let data = null;
-  try { data = JSON.parse(text); }
-  catch { throw new Error(`Chain query failed (${res.status}).`); }
-  if (!res.ok) {
-    const error = new Error(data?.message || `Chain query failed (${res.status}).`);
-    error.status = res.status;
-    throw error;
+async function lcdJson(path, { signal, timeoutMs = 15000 } = {}) {
+  let controller = null;
+  let timer = null;
+  if (!signal && typeof AbortController === 'function') {
+    controller = new AbortController();
+    timer = setTimeout(() => controller.abort(), timeoutMs);
   }
-  return data;
+  try {
+    let res;
+    try {
+      res = await fetch(`${LCD_BASE}${path}`, {
+        headers: { accept: 'application/json' },
+        signal: signal || controller?.signal,
+      });
+    } catch (error) {
+      if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+        throw new Error(`Chain query timed out: ${path}`);
+      }
+      throw error;
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); }
+    catch { throw new Error(`Chain query failed (${res.status}).`); }
+    if (!res.ok) {
+      const error = new Error(data?.message || `Chain query failed (${res.status}).`);
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function delay(ms) {
@@ -59,12 +101,8 @@ function isTxNotFound(error) {
 }
 
 export async function fetchSealedWasmBase64() {
-  const url = new URL(WASM_PATH, import.meta.url);
-  const res = await fetch(url, { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`Could not load the contract bytecode (${res.status}).`);
-  const buffer = await res.arrayBuffer();
-  if (!buffer.byteLength) throw new Error('The contract bytecode file is empty.');
-  return bytesToBase64(new Uint8Array(buffer));
+  const { base64 } = await loadSealedWasm();
+  return base64;
 }
 
 async function txEvents(txHash) {
@@ -112,19 +150,52 @@ async function contractAddressFromTx(txHash) {
     || findAttribute(events, 'instantiate', 'contract_address');
 }
 
-async function findRecentCodeId(meAddress) {
+async function recentCodeIds(meAddress, limit = 5) {
   const addr = asString(meAddress);
-  if (!ME_ADDRESS_RE.test(addr)) return '';
-  const query = `/cosmos/tx/v1beta1/txs?events=message.sender%3D%27${encodeURIComponent(addr)}%27&events=message.action%3D%27%2Fcosmwasm.wasm.v1.MsgStoreCode%27&order_by=ORDER_BY_DESC&pagination.limit=5`;
+  if (!ME_ADDRESS_RE.test(addr)) return [];
+  const count = Math.max(1, Math.min(20, Number(limit) || 5));
+  const query = `/cosmos/tx/v1beta1/txs?events=message.sender%3D%27${encodeURIComponent(addr)}%27&events=message.action%3D%27%2Fcosmwasm.wasm.v1.MsgStoreCode%27&order_by=ORDER_BY_DESC&pagination.limit=${count}`;
   try {
-    const data = await lcdJson(query);
+    const data = await lcdJson(query, { timeoutMs: 6000 });
     const txs = Array.isArray(data?.tx_responses) ? data.tx_responses : [];
+    const ids = [];
     for (const tx of txs) {
       const codeId = findAttribute(Array.isArray(tx?.events) ? tx.events : [], 'store_code', 'code_id')
         || findAttribute(Array.isArray(tx?.events) ? tx.events : [], '', 'code_id');
-      if (/^\d+$/.test(codeId) && Number(codeId) > 0) return codeId;
+      if (/^\d+$/.test(codeId) && Number(codeId) > 0 && !ids.includes(codeId)) ids.push(codeId);
     }
+    return ids;
   } catch { /* endpoint shape may differ */ }
+  return [];
+}
+
+async function findRecentCodeId(meAddress) {
+  const [codeId = ''] = await recentCodeIds(meAddress, 5);
+  return codeId;
+}
+
+async function matchingCodeHash(codeId, hash) {
+  try {
+    const data = await lcdJson(`/cosmwasm/wasm/v1/code/${codeId}`, { timeoutMs: 8000 });
+    const onChain = asString(data?.code_info?.data_hash || data?.data_hash)
+      .toLowerCase()
+      .replace(/^0x/, '');
+    return onChain === hash;
+  } catch {
+    return false;
+  }
+}
+
+async function findMatchingCodeId(meAddress, sha256) {
+  const hash = asString(sha256).toLowerCase().replace(/^0x/, '');
+  if (!/^[0-9a-f]{64}$/.test(hash)) return '';
+  for (const codeId of KNOWN_CODE_IDS) {
+    if (await matchingCodeHash(codeId, hash)) return codeId;
+  }
+  for (const codeId of await recentCodeIds(meAddress, 10)) {
+    if (KNOWN_CODE_IDS.includes(codeId)) continue;
+    if (await matchingCodeHash(codeId, hash)) return codeId;
+  }
   return '';
 }
 
@@ -184,33 +255,54 @@ export async function deploySealedContract(me, meAddress, { onStatus } = {}) {
   const say = (text) => { if (typeof onStatus === 'function') onStatus(text); };
 
   say('Loading the CosmWasm contract…');
-  const wasmByteCode = await fetchSealedWasmBase64();
+  const { base64: wasmByteCode, sha256: wasmSha256 } = await loadSealedWasm();
 
-  say('Approve storing the contract in Meta Earth Wallet…');
-  let store;
-  try {
-    store = await requestMeTransaction(me, {
-      transactionType: 'ContractDeploy',
-      initiatingAddress: meAddress,
-      wasmByteCode,
-      memo: 'Whispmark Sealed: store contract',
-    });
-  } catch (error) {
-    if (error?.code === 'TX_RESULT_INVALID') {
-      say('The store result was unreadable; checking the chain for the new code…');
-      const recovered = await findRecentCodeId(meAddress);
-      if (recovered) store = { codeId: recovered };
-      else { error.step = 'store'; throw error; }
-    } else {
-      error.step = 'store';
-      throw error;
+  let codeId = '';
+  let storeTx = '';
+  if (wasmSha256) {
+    say('Checking the chain for the stored contract code…');
+    codeId = await findMatchingCodeId(meAddress, wasmSha256);
+    if (codeId) say(`Reusing matching contract code #${codeId}…`);
+  }
+
+  if (!codeId) {
+    say('Approve storing the contract in Meta Earth Wallet…');
+    let store;
+    try {
+      store = await requestMeTransaction(me, {
+        transactionType: 'ContractDeploy',
+        initiatingAddress: meAddress,
+        wasmByteCode,
+        memo: 'Whispmark Sealed: store contract',
+      });
+    } catch (error) {
+      if (error?.code === 'TX_GAS_ESTIMATE_FAILED' && wasmSha256) {
+        const recovered = await findMatchingCodeId(meAddress, wasmSha256);
+        if (recovered) {
+          say(`Reusing matching contract code #${recovered} after gas estimation failed…`);
+          codeId = recovered;
+        } else {
+          error.step = 'store';
+          throw error;
+        }
+      } else if (error?.code === 'TX_RESULT_INVALID') {
+        say('The store result was unreadable; checking the chain for the new code…');
+        const recovered = await findRecentCodeId(meAddress);
+        if (recovered) store = { codeId: recovered };
+        else { error.step = 'store'; throw error; }
+      } else {
+        error.step = 'store';
+        throw error;
+      }
+    }
+    if (!codeId) {
+      storeTx = extractTxHash(store);
+      codeId = extractCodeId(store);
+      if (!codeId && storeTx) codeId = await codeIdFromTx(storeTx);
+      if (!codeId) codeId = await findRecentCodeId(meAddress);
+      if (!codeId) throw new Error('Meta Earth Wallet did not return a code id for the stored contract.');
     }
   }
-  const storeTx = extractTxHash(store);
-  let codeId = extractCodeId(store);
-  if (!codeId && storeTx) codeId = await codeIdFromTx(storeTx);
-  if (!codeId) codeId = await findRecentCodeId(meAddress);
-  if (!codeId) throw new Error('Meta Earth Wallet did not return a code id for the stored contract.');
 
   say('Approve instantiating the contract…');
   const instantiateCodeId = numericCodeId(codeId);

@@ -98,11 +98,10 @@ this browser), scan the QR with a MEC testnet wallet, and the same EVM signing p
 WalletConnect bundle is loaded on demand from a CDN only when you press that button, so the default
 page stays dependency-free; the direct MEC connection does not need it.
 
-WalletConnect validates the network's RPC and rejects any non-HTTPS URL, so it cannot initialise
-with the HTTP-only default RPC. Pressing Connect with WalletConnect in that state now shows a clear
-message and focuses the **Custom EVM RPC** field instead of surfacing WalletConnect's raw
-`rpcUrls` error. Add an HTTPS chain-400 endpoint there to use the WalletConnect path; the direct
-MEC connection and injected EVM wallets keep working with the HTTP RPC.
+WalletConnect validates the network's RPC and rejects any non-HTTPS URL. The project default is the
+HTTPS Hub testnet EVM RPC, so it can initialise without extra setup. If a custom HTTP endpoint is
+pasted into **Custom EVM RPC**, pressing Connect with WalletConnect shows a clear message and focuses
+that field instead of surfacing WalletConnect's raw `rpcUrls` error.
 
 
 ## Sender ME ID and recipient flow
@@ -156,20 +155,25 @@ another wallet seals the same digest first.
 | Network name | `Meta Earth Testnet` |
 | Chain ID | `400` (`0x190`) |
 | Native currency | `MEC`, 18 decimals |
-| EVM RPC | `http://118.175.0.249:8545` |
+| EVM RPC | same-origin `/evm-rpc` proxy to `https://beta-hub-8545.explorer-testnet.me` |
 | Block explorer | `https://www.explorer-testnet.me` |
 
-Source: Meta Earth developer docs (connect to test network) plus the vendored SDK README, and
-re-verified on 2026-12-08 by calling `eth_chainId` on the RPC: it returned `0x190` while the Cosmos
-hub `beta-hub-26657.explorer-testnet.me` reported the same block height.
+Source: Meta Earth developer docs (connect to test network) and the Hub testnet EVM RPC endpoint
+supplied for this project. The expected chain ID is `0x190` (400).
 
-### Known limitation: the official RPC is plain HTTP
+### Custom EVM RPC
 
-`http://118.175.0.249:8545` is the only EVM RPC Meta Earth publishes for this testnet. Some wallets
-refuse non-HTTPS RPC URLs when adding a network (mobile builds and HTTPS-only wallets mostly). The
-card therefore has a **Custom EVM RPC** field: paste an HTTPS JSON-RPC endpoint that serves the same
-chain 400 and the add/switch uses it instead. The Cosmos RPC `https://beta-hub-26657.explorer-testnet.me`
-is Tendermint RPC, not EVM JSON-RPC, so it will not work in that field.
+The wallet is configured with the app's same-origin `/evm-rpc` proxy. The proxy relays to the HTTPS
+Hub RPC and caches `eth_getBlockByNumber`/`eth_blockNumber` briefly, preventing MetaMask's repeated
+block polls from rate-limiting the upstream endpoint. If the upstream returns an error, the proxy
+serves the last good block (or a safe placeholder) instead of an error response, so MetaMask does not
+enter its "RPC endpoint returned too many errors" retry loop. Use **Fix MetaMask RPC** after connecting
+to re-approve the network with the proxy URL. The **Custom EVM RPC** field remains available for an
+alternate chain-400 JSON-RPC endpoint; when set, the add/switch, deploy, seal, verify and read-only
+calls all use it instead. The Cosmos RPC `https://beta-hub-26657.explorer-testnet.me` is Tendermint
+RPC, not EVM JSON-RPC, so it will not work in that field. Read-only EVM verification uses a direct
+`eth_call` and does not start the SDK's block poller, so a rate-limited endpoint cannot cause
+`eth_getBlockByNumber` retry loops.
 
 ## Tests
 

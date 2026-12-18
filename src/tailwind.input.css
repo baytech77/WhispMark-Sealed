@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Whispmark — global base. Navy canvas, mint + electric-violet chain accents.
+   --------------------------------------------------------------------------- */
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-ink font-sans text-fg antialiased; }
+  ::selection { @apply bg-mint/30 text-fg; }
+  :focus-visible { outline: 2px solid #7ce0c3; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Compatibility layer.
+   These selectors are owned by JavaScript: app.js and sealed.js rewrite the
+   whole className of .feedback, .wallet-status, .wallet-status-dot and
+   .status-dot (and toggle .loading, .active, .dragover, .near-limit).
+   Utilities placed on those elements would be erased, so every state lives
+   here, keyed on the original class names the scripts keep.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .button-spinner { @apply hidden h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent; }
+  .loading .button-spinner { @apply inline-block; }
+  .loading > svg { @apply hidden; }
+  .loading { @apply cursor-progress opacity-80; }
+
+  .feedback { @apply mt-4 rounded-xl border border-line bg-panel2/70 px-4 py-3 text-sm leading-relaxed text-fg; }
+  .feedback.success { @apply border-mint/40 bg-mint/10 text-mintbright; }
+  .feedback.error { @apply border-danger/40 bg-danger/10 text-danger; }
+
+  .wallet-status { @apply flex items-center gap-2.5 rounded-lg border border-line bg-inkdeep px-3 py-2.5 font-mono text-[11px] leading-relaxed text-muted; }
+  .wallet-status.ok { @apply border-mint/40 bg-mint/10 text-mintbright; }
+  .wallet-status.warn { @apply border-warn/40 bg-warn/10 text-warn; }
+  .wallet-status.err { @apply border-danger/40 bg-danger/10 text-danger; }
+
+  .wallet-status-dot { @apply inline-block h-2 w-2 shrink-0 rounded-full bg-faint; }
+  .wallet-status-dot.ok { @apply bg-mint; box-shadow: 0 0 10px rgba(124, 224, 195, .6); }
+  .wallet-status-dot.warn { @apply bg-warn; box-shadow: 0 0 10px rgba(241, 199, 133, .55); }
+  .wallet-status-dot.err { @apply bg-danger; box-shadow: 0 0 10px rgba(255, 143, 138, .55); }
+
+  .status-dot { @apply inline-block h-2 w-2 shrink-0 rounded-full bg-mint; box-shadow: 0 0 10px rgba(124, 224, 195, .6); }
+  .status-dot.pending { @apply animate-pulseDot bg-warn; box-shadow: 0 0 10px rgba(241, 199, 133, .55); }
+  .status-dot.online { @apply bg-mint; box-shadow: 0 0 10px rgba(124, 224, 195, .6); }
+  .status-dot.offline { @apply bg-danger; box-shadow: 0 0 10px rgba(255, 143, 138, .55); }
+
+  .mode-switch { @apply flex gap-1 rounded-2xl border border-line bg-panel/70 p-1; }
+  .mode-tab { @apply inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted transition-colors duration-150; }
+  .mode-tab svg { @apply h-4 w-4; }
+  .mode-tab:hover { @apply text-fg; }
+  .mode-tab.active { @apply bg-mint text-ink shadow-glowSm; }
+
+  .dropzone { @apply relative flex min-h-[132px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-panel2/50 px-5 py-6 text-center transition-colors duration-150; }
+  .dropzone:hover, .dropzone.dragover { @apply border-mint/70 bg-mint/[.06]; }
+  .dropzone svg { @apply h-6 w-6; }
+
+  .near-limit { @apply text-warn; }
+
+  .hash { @apply break-all font-mono text-[11px] leading-relaxed text-mintbright; }
+  .label-mono { @apply font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-faint; }
+  .panel { @apply rounded-3xl border border-line bg-panel/80 shadow-panel backdrop-blur-sm; }
+  .field-input { @apply w-full rounded-xl border border-line bg-inkdeep px-3.5 py-2.5 text-sm text-fg placeholder:text-faint focus:border-mint/60 focus:outline-none; }
+}

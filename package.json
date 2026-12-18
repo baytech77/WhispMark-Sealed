@@ -12,5 +12,19 @@
     "dev": "node server.js",
     "test": "node tests/wallet-evm.test.cjs",
     "probe": "node tests/live-seal-probe.cjs"
-  }
+  },
+  "main": "app.js",
+  "directories": {
+    "test": "tests"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baytech77/WhispMark-Sealed.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/baytech77/WhispMark-Sealed/issues"
+  },
+  "homepage": "https://github.com/baytech77/WhispMark-Sealed#readme"
 }

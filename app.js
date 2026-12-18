@@ -21,6 +21,7 @@
     embedZone: $('embed-dropzone'), decodeZone: $('decode-dropzone'),
     embedChip: $('embed-file-chip'), decodeChip: $('decode-file-chip'),
     message: $('secret-message'), embedPassword: $('embed-password'), decodePassword: $('decode-password'),
+    decodePasswordField: $('decode-password-field'),
     embedButton: $('embed-button'), decodeButton: $('decode-button'),
     embedFeedback: $('embed-feedback'), decodeFeedback: $('decode-feedback'),
     embedResult: $('embed-result'), decodeResult: $('decode-result'), capacityRow: $('capacity-row'),
@@ -53,7 +54,13 @@
   }
   function refreshButtons() {
     ui.embedButton.disabled = !state.embedFile || !ui.message.value.length || !ui.embedPassword.value.length;
-    ui.decodeButton.disabled = !state.decodeFile || !ui.decodePassword.value.length;
+    ui.decodeButton.disabled = !state.decodeFile;
+  }
+  function showDecodePassword(show) {
+    ui.decodePasswordField.hidden = !show;
+    ui.decodePasswordField.classList.toggle('hidden', !show);
+    ui.decodePasswordField.classList.toggle('grid', show);
+    if (!show) ui.decodePassword.value = '';
   }
   function formatBytes(bytes) {
     if (bytes < 1024) return `${bytes} B`;
@@ -209,6 +216,18 @@
     return signature.every((value, index) => bytes[index] === value);
   }
 
+  async function assertEncodedByApp(file) {
+    if (!(await hasPngSignature(file))) {
+      throw new Error('This file is not a lossless PNG. iPhones and messaging apps often convert images, and hidden messages only survive in the original PNG file.');
+    }
+    const canvas = await rasterize(file);
+    const { pixels } = canvasPixels(canvas);
+    if (capacityBytes(pixels) < HEADER_BYTES) throw new Error('This image is not encoded by this app.');
+    const header = readBytes(pixels, HEADER_BYTES);
+    if (!isSignature(header)) throw new Error('This image is not encoded by this app.');
+    return { pixels, header };
+  }
+
   async function embed() {
     clearFeedback(ui.embedFeedback); clearResult('embed');
     const file = state.embedFile;
@@ -256,17 +275,11 @@
   async function decode() {
     clearFeedback(ui.decodeFeedback); clearResult('decode');
     if (!state.decodeFile) { setFeedback(ui.decodeFeedback, 'Choose a PNG image first.'); return; }
-    if (!ui.decodePassword.value.length) { setFeedback(ui.decodeFeedback, 'Enter the password used to hide this message.'); return; }
-    setLoading(ui.decodeButton, true, 'Checking image & decrypting…');
+    setLoading(ui.decodeButton, true, 'Checking image…');
     try {
-      if (!(await hasPngSignature(state.decodeFile))) {
-        throw new Error('This file is not a lossless PNG. iPhones and messaging apps often convert images, and hidden messages only survive in the original PNG file.');
-      }
-      const canvas = await rasterize(state.decodeFile);
-      const { pixels } = canvasPixels(canvas);
-      if (capacityBytes(pixels) < HEADER_BYTES) throw new Error('This image is not encoded by this app. No valid BAYTECH77 app signature was found.');
-      const header = readBytes(pixels, HEADER_BYTES);
-      if (!isSignature(header)) throw new Error('This image is not encoded by this app. No valid BAYTECH77 app signature was found.');
+      const { pixels, header } = await assertEncodedByApp(state.decodeFile);
+      if (!ui.decodePassword.value.length) { setFeedback(ui.decodeFeedback, 'Enter the password used to hide this message.'); return; }
+      setLoading(ui.decodeButton, true, 'Checking image & decrypting…');
       let cursor = SIGNATURE.length;
       const version = header[cursor++];
       const salt = header.slice(cursor, cursor + SALT_BYTES); cursor += SALT_BYTES;
@@ -313,15 +326,15 @@
         $('capacity-copy').textContent = `${formatBytes(capacityBytes(pixels))} maximum encoded capacity · message size checked before encryption`;
       } else {
         validateImageFile(file);
-        if (!(await hasPngSignature(file))) {
-          throw new Error('Choose the original PNG. iPhones and messaging apps often convert images, and hidden messages only survive in a lossless PNG.');
-        }
+        await assertEncodedByApp(file);
         state.decodeFile = file;
         updateChip(ui.decodeChip, file);
+        showDecodePassword(true);
+        setFeedback(ui.decodeFeedback, 'Encoded image detected. Enter the password to reveal the message.', 'success');
       }
     } catch (error) {
       if (isEmbed) { state.embedFile = null; ui.embedChip.hidden = true; ui.capacityRow.hidden = true; }
-      else { state.decodeFile = null; ui.decodeChip.hidden = true; }
+      else { state.decodeFile = null; ui.decodeChip.hidden = true; showDecodePassword(false); }
       setFeedback(feedback, error instanceof Error ? error.message : 'Could not use this image.');
     }
     refreshButtons();
@@ -405,7 +418,7 @@
     chip.querySelector('.remove-file').addEventListener('click', (event) => {
       event.preventDefault(); event.stopPropagation();
       if (which === 'embed') { state.embedFile = null; chip.hidden = true; ui.capacityRow.hidden = true; clearResult('embed'); clearFeedback(ui.embedFeedback); }
-      else { state.decodeFile = null; chip.hidden = true; clearResult('decode'); clearFeedback(ui.decodeFeedback); }
+      else { state.decodeFile = null; chip.hidden = true; clearResult('decode'); clearFeedback(ui.decodeFeedback); showDecodePassword(false); }
       input.value = ''; refreshButtons();
     });
   }

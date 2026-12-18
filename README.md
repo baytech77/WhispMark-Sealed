@@ -5,6 +5,10 @@ Whispmark Sealed hides encrypted notes inside PNG images, then uses ME Network t
 
 It is a plain static site. `npm start` serves it on http://localhost:8080 (zero dependencies).
 
+The UI uses precompiled Tailwind CSS (`tailwind.css`), so the site stays dependency-free at runtime.
+To rebuild it after editing markup or `src/tailwind.input.css`:
+`npx tailwindcss@3.4.17 -i src/tailwind.input.css -o tailwind.css --minify` (tokens live in `tailwind.config.js`).
+
 ## MEC testnet wallet
 
 The primary **Connect EVM wallet** button uses any injected EIP-1193/EIP-6963 wallet (MetaMask,
@@ -30,7 +34,7 @@ API, not an EVM provider), so its path runs against the small **CosmWasm** contr
 (`contracts/cosmwasm/`) that records the same digest and sender. Verifying a shared file needs no
 signer at all. Neither path asks for a private key or seed phrase.
 
-Details, network metadata, the HTTP-only RPC caveat and the test harness: see `WALLET-EVM.md`.
+Details, network metadata, the Hub testnet EVM RPC and the test harness: see `WALLET-EVM.md`.
 
 ## CosmWasm contract (MEC-native)
 
@@ -73,6 +77,12 @@ against the link and flags a resized or recompressed copy before the on-chain ch
 result also has **Seal this PNG on ME**, which passes the encoded PNG straight to the seal page.
 Both pages warn that only the original PNG works: resizing, screenshots and recompression change the
 hash and break the seal and hidden note.
+
+For global cross-browser recognition, set one canonical contract address in
+`sealed-contract.js` (`SEALED_CONTRACT_ADDRESS`) after a one-time deploy and ship that value.
+When a canonical address is set, the app prefers it over per-browser `localStorage` (shared
+verification links still override). The contract is first-seal-wins per hash, so any wallet/client
+checking the same canonical contract will see an already-sealed image.
 
 ## Tests and live probe
 

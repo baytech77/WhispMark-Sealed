@@ -4,107 +4,183 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1320">
-  <meta name="description" content="Hide and recover encrypted messages inside PNG images. Processing stays on your device.">
+  <meta name="description" content="Hide and recover encrypted messages inside PNG images. Processing stays on your device, then seal the finished PNG on ME Network.">
   <title>Whispmark | Private image steganography</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%230b1320'/%3E%3Cpath d='M8 20s4.5-8 12-8 12 8 12 8-4.5 8-12 8S8 20 8 20Z' fill='none' stroke='%237ce0c3' stroke-width='2.5'/%3E%3Ccircle cx='20' cy='20' r='3.5' fill='%237ce0c3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="tailwind.css">
   <script src="app.js" defer></script>
 </head>
-<body>
-  <div class="ambient ambient-one" aria-hidden="true"></div>
-  <div class="ambient ambient-two" aria-hidden="true"></div>
-  <header class="topbar">
-    <a class="brand" href="#top" aria-label="Whispmark home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
-      <span>whispmark<span class="brand-dot">.</span></span>
-    </a>
-    <div class="privacy-pill app-privacy-pill"><span class="status-dot"></span> private by design</div>
-    <a class="seal-me-button" href="sealed.html">Seal On ME NETWORK</a>
+<body class="relative min-h-screen overflow-x-hidden bg-ink text-fg">
+  <div class="pointer-events-none fixed inset-0 -z-10 bg-glow" aria-hidden="true"></div>
+  <div class="pointer-events-none fixed inset-0 -z-10 bg-grid bg-[length:42px_42px] opacity-40 [mask-image:radial-gradient(circle_at_50%_-10%,black,transparent_70%)]" aria-hidden="true"></div>
+
+  <header class="sticky top-0 z-40 border-b border-line/60 bg-ink/70 backdrop-blur-xl">
+    <div class="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-5 sm:px-8">
+      <a class="inline-flex items-center gap-2.5" href="index.html" aria-label="Whispmark home">
+        <span class="grid h-9 w-9 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 32 32" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
+        <span class="text-lg font-extrabold tracking-tight">whispmark<span class="text-mint">.</span></span>
+      </a>
+      <div class="flex items-center gap-2">
+        <div class="privacy-pill app-privacy-pill hidden items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5 text-[11px] font-medium text-muted sm:inline-flex"><span class="status-dot"></span> private by design</div>
+        <a class="seal-me-button inline-flex items-center gap-1.5 rounded-xl bg-mint px-3.5 py-2 text-[13px] font-bold text-ink shadow-glowSm transition-transform hover:-translate-y-0.5" href="sealed.html">Seal On ME NETWORK</a>
+      </div>
+    </div>
   </header>
 
   <main id="top">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="eyebrow"><span class="eyebrow-line"></span> IMAGE STEGANOGRAPHY <span class="eyebrow-line"></span></div>
-      <h1 id="hero-title">A message, hidden<br>in <span>plain sight.</span></h1>
-      <p class="hero-copy">Hide an encrypted note inside a PNG, or unlock one someone shared with you. Your image and message never leave this device.</p>
+    <section class="mx-auto max-w-3xl px-5 pb-10 pt-14 text-center sm:px-8 sm:pt-20" aria-labelledby="hero-title">
+      <div class="inline-flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5"><span class="label-mono text-mint">Image steganography</span></div>
+      <h1 id="hero-title" class="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-balance sm:text-5xl">A message, hidden<br>in <span class="bg-gradient-to-r from-mint to-accent bg-clip-text text-transparent">plain sight.</span></h1>
+      <p class="mx-auto mt-5 max-w-xl text-base leading-relaxed text-muted">Hide an encrypted note inside a PNG, or unlock one someone shared with you. Your image and message never leave this device.</p>
     </section>
 
-    <section class="workspace" aria-label="Steganography workspace">
-      <div class="mode-switch" role="tablist" aria-label="Choose an action">
-        <button class="mode-tab active" id="embed-tab" role="tab" aria-selected="true" aria-controls="embed-panel" data-mode="embed"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg> Hide a message</button>
-        <button class="mode-tab" id="decode-tab" role="tab" aria-selected="false" aria-controls="decode-panel" data-mode="decode"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-4.5 7-4.5 7 4.5 7 4.5-2.6 4.5-7 4.5S3 10 3 10Z"/><circle cx="10" cy="10" r="1.8"/></svg> Reveal a message</button>
-      </div>
+    <section class="mx-auto max-w-3xl px-5 pb-16 sm:px-8" aria-label="Steganography workspace">
+      <div class="workspace panel p-4 shadow-card sm:p-7">
+        <div class="mode-switch" role="tablist" aria-label="Choose an action">
+          <button class="mode-tab active" id="embed-tab" role="tab" aria-selected="true" aria-controls="embed-panel" data-mode="embed"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3v14M3 10h14"/></svg> Hide a message</button>
+          <button class="mode-tab" id="decode-tab" role="tab" aria-selected="false" aria-controls="decode-panel" data-mode="decode"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10s2.6-4.5 7-4.5 7 4.5 7 4.5-2.6 4.5-7 4.5S3 10 3 10Z"/><circle cx="10" cy="10" r="1.8"/></svg> Reveal a message</button>
+        </div>
 
-      <div class="app-panel" id="embed-panel" role="tabpanel" aria-labelledby="embed-tab">
-        <div class="panel-heading">
-          <div><div class="step-label"><span>01</span> EMBED</div><h2>Choose your image</h2><p>Use any image — PNG, JPG, HEIC, WebP. It is saved back out as a lossless PNG so the message survives.</p></div>
-          <div class="format-tag"><span class="tiny-shield">✓</span> ANY IMAGE → PNG</div>
-        </div>
-        <label class="dropzone" id="embed-dropzone" for="embed-file">
-          <input id="embed-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.gif,.bmp,.avif,.tif,.tiff" hidden>
-          <span class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
-          <span class="drop-title">Drop an image here</span>
-          <span class="drop-subtitle">or <span class="browse-link">browse files</span> · PNG, JPG, HEIC · up to 40 MB</span>
-          <span class="file-chip" id="embed-file-chip" hidden><span class="file-chip-icon">▧</span><span class="file-chip-name"></span><button type="button" class="remove-file" aria-label="Remove selected image">×</button></span>
-        </label>
-        <div class="form-grid">
-          <div class="field field-wide">
-            <div class="label-row"><label for="secret-message">Your secret message</label><span class="counter" id="message-counter">0 characters</span></div>
-            <textarea id="secret-message" rows="4" maxlength="1000000" placeholder="Write something only they should know…" spellcheck="false"></textarea>
+        <div class="app-panel mt-6" id="embed-panel" role="tabpanel" aria-labelledby="embed-tab">
+          <div class="panel-heading">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div class="step-label inline-flex items-center gap-2 rounded-full border border-line bg-inkdeep px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-mint"><span class="text-mintdim">01</span> Embed</div>
+                <h2 class="mt-3 text-xl font-bold tracking-tight">Choose your image</h2>
+                <p class="mt-1.5 max-w-xl text-sm leading-relaxed text-muted">Use any image PNG, JPG, HEIC, WebP. It is saved back out as a lossless PNG so the message survives.</p>
+              </div>
+              <div class="format-tag inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-mint/25 bg-mint/10 px-3 py-1.5 font-mono text-[10px] font-medium text-mint"><span class="tiny-shield" aria-hidden="true">✓</span> ANY IMAGE → PNG</div>
+            </div>
           </div>
-          <div class="field field-wide">
-            <div class="label-row"><label for="embed-password">Encryption password</label><span class="field-note">Keep it somewhere safe</span></div>
-            <div class="password-wrap"><input id="embed-password" type="password" autocomplete="new-password" placeholder="Choose a password"/><button class="reveal-password" type="button" aria-label="Show password" data-target="embed-password"><svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z"/><circle cx="10" cy="10" r="2"/></svg></button></div>
-            <div class="password-hint">Use a long, unique password. It cannot be recovered.</div>
+          <label class="dropzone mt-5" id="embed-dropzone" for="embed-file">
+            <input id="embed-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.gif,.bmp,.avif,.tif,.tiff" hidden>
+            <span class="upload-icon grid h-12 w-12 place-items-center rounded-2xl border border-mint/25 bg-mint/10 text-mint"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
+            <span class="drop-title text-sm font-semibold text-fg">Drop an image here</span>
+            <span class="drop-subtitle text-xs text-muted">or <span class="browse-link font-medium text-mint underline-offset-2 hover:underline">browse files</span> · PNG, JPG, HEIC · up to 40 MB</span>
+            <span class="file-chip" id="embed-file-chip" hidden><span class="file-chip-icon text-lg text-mint" aria-hidden="true">▧</span><span class="file-chip-name max-w-[70%] truncate text-xs text-fg"></span><button type="button" class="remove-file grid h-7 w-7 place-items-center rounded-lg border border-line bg-inkdeep text-sm text-muted transition-colors hover:border-danger/40 hover:text-danger" aria-label="Remove selected image">×</button></span>
+          </label>
+          <div class="form-grid mt-5 grid gap-4">
+            <div class="field field-wide">
+              <div class="label-row flex items-center justify-between gap-3 text-faint">
+                <label class="text-sm font-medium text-fg" for="secret-message">Your secret message</label>
+                <span class="counter font-mono text-[11px]" id="message-counter">0 characters</span>
+              </div>
+              <textarea class="field-input mt-2 min-h-[112px] resize-y" id="secret-message" rows="4" maxlength="1000000" placeholder="Write something only they should know…" spellcheck="false"></textarea>
+            </div>
+            <div class="field field-wide">
+              <div class="label-row flex items-center justify-between gap-3">
+                <label class="text-sm font-medium text-fg" for="embed-password">Encryption password</label>
+                <span class="field-note font-mono text-[10px] text-faint">Keep it somewhere safe</span>
+              </div>
+              <div class="password-wrap relative mt-2"><input class="field-input pr-12" id="embed-password" type="password" autocomplete="new-password" placeholder="Choose a password"/><button class="reveal-password absolute right-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-lg text-faint transition-colors hover:text-mint" type="button" aria-label="Show password" data-target="embed-password"><svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z"/><circle cx="10" cy="10" r="2"/></svg></button></div>
+              <div class="password-hint mt-1.5 text-xs text-faint">Use a long, unique password. It cannot be recovered.</div>
+            </div>
           </div>
+          <div class="capacity-row mt-4 flex items-center gap-2 rounded-lg border border-line bg-inkdeep px-3 py-2 text-xs text-muted" id="capacity-row" hidden><span class="capacity-icon text-mint" aria-hidden="true">↗</span><span id="capacity-copy">Ready to check capacity</span></div>
+          <div class="action-row mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <button class="primary-button inline-flex items-center justify-center gap-2 rounded-xl bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glowSm transition enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" id="embed-button" disabled><span class="button-label">Encrypt &amp; hide message</span><span class="button-spinner" aria-hidden="true"></span><svg viewBox="0 0 20 20" class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12M10 4l6 6-6 6"/></svg></button>
+            <span class="action-note inline-flex items-center gap-1.5 text-xs text-faint"><svg viewBox="0 0 16 16" class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Encrypted before embedding</span>
+          </div>
+          <div class="feedback" id="embed-feedback" role="status" aria-live="polite" hidden></div>
+          <section class="result-section mt-5 border-t border-line pt-5" id="embed-result" hidden>
+            <div class="result-title flex items-center gap-3"><span class="success-check grid h-8 w-8 place-items-center rounded-full border border-mint/40 bg-mint/15 text-sm text-mint" aria-hidden="true">✓</span><div><strong class="block text-sm font-semibold text-fg">Your image is ready</strong><span class="text-xs text-muted">Message encrypted and hidden successfully.</span></div></div>
+            <div class="preview-grid mt-4 flex items-center gap-3"><div class="preview-card flex-1"><div class="preview-label label-mono">Original</div><img class="mt-2 w-full rounded-lg border border-line" id="original-preview" alt="Original image preview"></div><div class="preview-connector text-faint" aria-hidden="true">→</div><div class="preview-card flex-1"><div class="preview-label label-mono">With message</div><img class="mt-2 w-full rounded-lg border border-line" id="encoded-preview" alt="Encoded PNG preview"></div></div>
+            <div class="visual-note mt-4 flex items-center gap-2 text-xs text-muted"><span class="text-mint" aria-hidden="true">◉</span> Pixel level changes are imperceptible. The image is visually unchanged.</div>
+            <a class="download-button mt-4 inline-flex items-center justify-center gap-2 rounded-xl border border-mint/40 bg-mint/10 px-4 py-2.5 text-sm font-semibold text-mint transition-colors hover:bg-mint/15" id="download-link" download="whispmark-secret.png"><svg viewBox="0 0 20 20" class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 14v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg> Download encoded PNG</a>
+            <div class="seal-handoff mt-5 flex flex-col gap-3 rounded-xl border border-accent/25 bg-accent/[.06] p-4 sm:flex-row sm:items-center sm:justify-between"><button class="seal-handoff-button inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-ink transition-transform hover:-translate-y-0.5" id="seal-on-me" type="button">Seal this PNG on ME <span aria-hidden="true">→</span></button><span class="seal-handoff-note text-xs leading-relaxed text-muted">Record its SHA256 digest and your sender address on MEC testnet. The note itself stays off chain.</span></div>
+          </section>
         </div>
-        <div class="capacity-row" id="capacity-row" hidden><span class="capacity-icon">↗</span><span id="capacity-copy">Ready to check capacity</span></div>
-        <div class="action-row"><button class="primary-button" id="embed-button" disabled><span class="button-label">Encrypt &amp; hide message</span><span class="button-spinner" aria-hidden="true"></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4l6 6-6 6"/></svg></button><span class="action-note"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Encrypted before embedding</span></div>
-        <div class="feedback" id="embed-feedback" role="status" aria-live="polite" hidden></div>
-        <section class="result-section" id="embed-result" hidden>
-          <div class="result-title"><span class="success-check">✓</span><div><strong>Your image is ready</strong><span>Message encrypted and hidden successfully.</span></div></div>
-          <div class="preview-grid"><div class="preview-card"><div class="preview-label">ORIGINAL</div><img id="original-preview" alt="Original image preview"></div><div class="preview-connector" aria-hidden="true">→</div><div class="preview-card"><div class="preview-label">WITH MESSAGE</div><img id="encoded-preview" alt="Encoded PNG preview"></div></div>
-          <div class="visual-note"><span>◉</span> Pixel-level changes are imperceptible. The image is visually unchanged.</div>
-          <a class="download-button" id="download-link" download="whispmark-secret.png"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 14v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg> Download encoded PNG</a>
-          <div class="seal-handoff"><button class="seal-handoff-button" id="seal-on-me" type="button">Seal this PNG on ME <span aria-hidden="true">→</span></button><span class="seal-handoff-note">Record its SHA-256 digest and your sender address on MEC testnet. The note itself stays off-chain.</span></div>
-        </section>
-      </div>
 
-      <div class="app-panel decode-panel" id="decode-panel" role="tabpanel" aria-labelledby="decode-tab" hidden>
-        <div class="panel-heading">
-          <div><div class="step-label"><span>01</span> DECODE</div><h2>Open a hidden message</h2><p>Choose a Whispmark PNG and enter the password it was sealed with.</p></div>
-          <div class="format-tag"><span class="tiny-shield">✓</span> PNG ONLY</div>
-        </div>
-        <label class="dropzone" id="decode-dropzone" for="decode-file">
-          <input id="decode-file" type="file" accept="image/png,.png" hidden>
-          <span class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
-          <span class="drop-title">Drop an encoded PNG here</span>
-          <span class="drop-subtitle">or <span class="browse-link">browse files</span> · up to 40 MB · PNG only</span>
-          <span class="file-chip" id="decode-file-chip" hidden><span class="file-chip-icon">▧</span><span class="file-chip-name"></span><button type="button" class="remove-file" aria-label="Remove selected image">×</button></span>
-        </label>
-        <p class="decode-warning"><strong>Use the original PNG.</strong> Resizing, screenshotting or recompressing (JPG/WebP, chat apps) changes pixels and destroys the hidden note. The seal also changes, so a resized copy cannot verify.</p>
-        <div class="form-grid">
-          <div class="field field-wide">
-            <div class="label-row"><label for="decode-password">Decryption password</label><span class="field-note">Same password used to hide it</span></div>
-            <div class="password-wrap"><input id="decode-password" type="password" autocomplete="current-password" placeholder="Enter the password"/><button class="reveal-password" type="button" aria-label="Show password" data-target="decode-password"><svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z"/><circle cx="10" cy="10" r="2"/></svg></button></div>
+        <div class="app-panel decode-panel mt-6" id="decode-panel" role="tabpanel" aria-labelledby="decode-tab" hidden>
+          <div class="panel-heading">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div class="step-label inline-flex items-center gap-2 rounded-full border border-line bg-inkdeep px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-mint"><span class="text-mintdim">01</span> Decode</div>
+                <h2 class="mt-3 text-xl font-bold tracking-tight">Open a hidden message</h2>
+                <p class="mt-1.5 max-w-xl text-sm leading-relaxed text-muted">Choose a Whispmark PNG and enter the password it was sealed with.</p>
+              </div>
+              <div class="format-tag inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-mint/25 bg-mint/10 px-3 py-1.5 font-mono text-[10px] font-medium text-mint"><span class="tiny-shield" aria-hidden="true">✓</span> PNG ONLY</div>
+            </div>
           </div>
+          <label class="dropzone mt-5" id="decode-dropzone" for="decode-file">
+            <input id="decode-file" type="file" accept="image/png,.png" hidden>
+            <span class="upload-icon grid h-12 w-12 place-items-center rounded-2xl border border-mint/25 bg-mint/10 text-mint"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></span>
+            <span class="drop-title text-sm font-semibold text-fg">Drop an encoded PNG here</span>
+            <span class="drop-subtitle text-xs text-muted">or <span class="browse-link font-medium text-mint underline-offset-2 hover:underline">browse files</span> · up to 40 MB · PNG only</span>
+            <span class="file-chip" id="decode-file-chip" hidden><span class="file-chip-icon text-lg text-mint" aria-hidden="true">▧</span><span class="file-chip-name max-w-[70%] truncate text-xs text-fg"></span><button type="button" class="remove-file grid h-7 w-7 place-items-center rounded-lg border border-line bg-inkdeep text-sm text-muted transition-colors hover:border-danger/40 hover:text-danger" aria-label="Remove selected image">×</button></span>
+          </label>
+          <p class="decode-warning mt-4 rounded-xl border border-warn/25 bg-warn/[.06] px-4 py-3 text-xs leading-relaxed text-warn"><strong class="font-semibold text-warn">Use the original PNG.</strong> Resizing, screenshotting or recompressing (JPG/WebP, chat apps) changes pixels and destroys the hidden note. The seal also changes, so a resized copy cannot verify.</p>
+          <div class="form-grid mt-5 gap-4 hidden" id="decode-password-field" hidden>
+            <div class="field field-wide">
+              <div class="label-row flex items-center justify-between gap-3">
+                <label class="text-sm font-medium text-fg" for="decode-password">Decryption password</label>
+                <span class="field-note font-mono text-[10px] text-faint">Same password used to hide it</span>
+              </div>
+              <div class="password-wrap relative mt-2"><input class="field-input pr-12" id="decode-password" type="password" autocomplete="current-password" placeholder="Enter the password"/><button class="reveal-password absolute right-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-lg text-faint transition-colors hover:text-mint" type="button" aria-label="Show password" data-target="decode-password"><svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z"/><circle cx="10" cy="10" r="2"/></svg></button></div>
+            </div>
+          </div>
+          <div class="action-row mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <button class="primary-button inline-flex items-center justify-center gap-2 rounded-xl bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glowSm transition enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" id="decode-button" disabled><span class="button-label">Decrypt &amp; reveal message</span><span class="button-spinner" aria-hidden="true"></span><svg viewBox="0 0 20 20" class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12M10 4l6 6-6 6"/></svg></button>
+            <span class="action-note inline-flex items-center gap-1.5 text-xs text-faint"><svg viewBox="0 0 16 16" class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Password checked securely</span>
+          </div>
+          <div class="feedback" id="decode-feedback" role="status" aria-live="polite" hidden></div>
+          <section class="result-section decoded-result mt-5 border-t border-line pt-5" id="decode-result" hidden>
+            <div class="result-title flex items-center gap-3"><span class="success-check grid h-8 w-8 place-items-center rounded-full border border-mint/40 bg-mint/15 text-sm text-mint" aria-hidden="true">✓</span><div><strong class="block text-sm font-semibold text-fg">Message revealed</strong><span class="text-xs text-muted">This note was encrypted for you.</span></div></div>
+            <div class="message-output relative mt-4 rounded-xl border border-line bg-inkdeep p-4"><div class="output-label label-mono">Decrypted message</div><pre class="mt-2 whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-mintbright" id="decoded-message"></pre><button id="copy-message" class="copy-button absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:border-mint/40 hover:text-mint" type="button"><svg viewBox="0 0 18 18" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6" y="6" width="9" height="10" rx="1.5"/><path d="M12 6V4.5A1.5 1.5 0 0 0 10.5 3h-6A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H6"/></svg> Copy</button></div>
+          </section>
         </div>
-        <div class="action-row"><button class="primary-button" id="decode-button" disabled><span class="button-label">Decrypt &amp; reveal message</span><span class="button-spinner" aria-hidden="true"></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4l6 6-6 6"/></svg></button><span class="action-note"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Password checked securely</span></div>
-        <div class="feedback" id="decode-feedback" role="status" aria-live="polite" hidden></div>
-        <section class="result-section decoded-result" id="decode-result" hidden>
-          <div class="result-title"><span class="success-check">✓</span><div><strong>Message revealed</strong><span>This note was encrypted for you.</span></div></div>
-          <div class="message-output"><div class="output-label">DECRYPTED MESSAGE</div><pre id="decoded-message"></pre><button id="copy-message" class="copy-button" type="button"><svg viewBox="0 0 18 18"><rect x="6" y="6" width="9" height="10" rx="1.5"/><path d="M12 6V4.5A1.5 1.5 0 0 0 10.5 3h-6A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H6"/></svg> Copy</button></div>
-        </section>
+
+        <div class="panel-footer mt-6 flex flex-col gap-2 border-t border-line pt-4 text-xs text-faint sm:flex-row sm:items-center sm:justify-between"><span class="inline-flex items-center gap-1.5"><span class="footer-lock text-mint" aria-hidden="true">⌑</span> Your files stay on your device. Nothing is uploaded.</span><span class="signature font-mono text-[10px] tracking-widest">POWERED BY <strong class="font-semibold text-muted">BAYTECH77</strong></span></div>
       </div>
-      <div class="panel-footer"><span><span class="footer-lock">⌑</span> Your files stay on your device. Nothing is uploaded.</span><span class="signature">POWERED BY <strong>BAYTECH77</strong></span></div>
     </section>
 
-    <section class="how-it-works" aria-label="How Whispmark protects your message">
-      <div class="how-item"><span class="how-icon icon-shield"><svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Encrypted first</strong><p>PBKDF2 key derivation and AES-GCM protect the message before it is hidden.</p></div></div>
-      <div class="how-item"><span class="how-icon icon-pixels"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zm4 4h2v2h-2zm0-4h2v2h-2zm-4 4h2v2h-2z"/></svg></span><div><strong>Hidden in pixels</strong><p>Least-significant-bit encoding keeps the visual appearance imperceptibly close.</p></div></div>
-      <div class="how-item"><span class="how-icon icon-device"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9 17h6"/></svg></span><div><strong>On this device</strong><p>All image processing happens locally in your browser, never on a server.</p></div></div>
+    <section class="mx-auto max-w-5xl px-5 pb-16 sm:px-8" aria-label="How Whispmark protects your message">
+      <div class="how-it-works grid gap-4 md:grid-cols-3">
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-shield grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong class="text-sm font-semibold text-fg">Encrypted first</strong><p class="mt-1 text-xs leading-relaxed text-muted">PBKDF2 key derivation and AES-GCM protect the message before it is hidden.</p></div></div>
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-pixels grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zm4 4h2v2h-2zm0-4h2v2h-2zm-4 4h2v2h-2z"/></svg></span><div><strong class="text-sm font-semibold text-fg">Hidden in pixels</strong><p class="mt-1 text-xs leading-relaxed text-muted">Least significant bit encoding keeps the visual appearance imperceptibly close.</p></div></div>
+        <div class="how-item flex items-start gap-3 rounded-2xl border border-line bg-panel/60 p-5"><span class="how-icon icon-device grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9 17h6"/></svg></span><div><strong class="text-sm font-semibold text-fg">On this device</strong><p class="mt-1 text-xs leading-relaxed text-muted">All image processing happens locally in your browser, never on a server.</p></div></div>
+      </div>
     </section>
-    <footer class="site-footer"><span>WHISPMARK <span>·</span> A PRIVATE NOTE IN PLAIN SIGHT</span><span>Use PNG to preserve hidden data. Re-saving through image editors or social apps may remove it.</span></footer>
-  </main>
+    </main>
+
+  <footer class="border-t border-line/60 bg-inkdeep/50">
+    <div class="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10 sm:px-8 lg:flex-row lg:items-start lg:justify-between">
+      <div class="max-w-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="grid h-9 w-9 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint" aria-hidden="true"><svg viewBox="0 0 32 32" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16s4.9-8 13-8 13 8 13 8-4.9 8-13 8S3 16 3 16Z"/><circle cx="16" cy="16" r="3.6"/></svg></span>
+          <span class="text-lg font-extrabold tracking-tight">whispmark<span class="text-mint">.</span></span>
+        </div>
+        <p class="mt-3 text-sm leading-relaxed text-muted">Hide encrypted messages inside PNG images, then seal the image hash on ME Network so recipients can verify the sender and detect tampering.</p>
+      </div>
+      <div>
+        <p class="label-mono mb-3">Contact</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="mailto:micholu77@gmail.com" aria-label="Email Whispmark">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m22 7-8.97 6.3a1.8 1.8 0 0 1-2.06 0L2 7"/></svg>
+            <span>Email</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://wa.me/whispmark" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.94 11.94 0 0 0 12.02 0C5.4 0 .02 5.37.02 12c0 2.12.55 4.18 1.6 6.01L0 24l6.15-1.6A11.95 11.95 0 0 0 12.01 24h.01c6.62 0 12-5.38 12-12 0-3.2-1.25-6.21-3.5-8.52ZM12.02 21.8h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.22-3.65.95.97-3.56-.24-.37a9.86 9.86 0 0 1-1.52-5.22c0-5.46 4.45-9.9 9.92-9.9 2.65 0 5.14 1.03 7.01 2.9a9.84 9.84 0 0 1 2.9 7.02c0 5.46-4.45 9.9-9.97 9.9Zm5.44-7.43c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.47-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.5h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.49 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.2 5.08 4.49.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>
+            <span>WhatsApp</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://t.me/whispmark" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.62a1.2 1.2 0 0 0-1.22-.2L2.7 11.45a1.2 1.2 0 0 0 .04 2.24l4.72 1.58 1.83 5.77c.1.32.35.57.67.67.09.03.19.04.29.04.24 0 .47-.07.67-.2l2.7-1.86 4.37 3.2c.21.15.46.23.71.23.14 0 .28-.02.41-.07.37-.13.64-.45.71-.84l2.47-16.39c.07-.46-.11-.92-.48-1.2ZM9.45 14.6l-.72 3.02-.96-3.03 8.96-6.82-7.28 6.83Z"/></svg>
+            <span>Telegram</span>
+          </a>
+          <a class="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/50 px-3 py-2 text-sm text-muted transition-colors hover:border-mint/35 hover:text-fg" href="https://github.com/baytech77" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <svg class="h-4 w-4 text-mint" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.42-4.04-1.42-.55-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.31-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.23-3.23-.12-.3-.53-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.46 11.46 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.88.12 3.18.77.84 1.23 1.92 1.23 3.23 0 4.62-2.8 5.64-5.48 5.94.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.58A12 12 0 0 0 12 .5Z"/></svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+        <p class="mt-4 text-xs text-faint"><a class="transition-colors hover:text-mint" href="mailto:micholu77@gmail.com">micholu77@gmail.com</a></p>
+      </div>
+    </div>
+    <div class="border-t border-line/50">
+      <div class="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-4 text-[11px] text-faint sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <span class="font-mono tracking-widest">WHISPMARK <span class="text-line">·</span> A PRIVATE NOTE IN PLAIN SIGHT</span>
+        <span>© 2026 Whispmark. Built by BAYTECH77.</span>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

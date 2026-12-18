@@ -8,7 +8,7 @@ pragma solidity ^0.8.24;
 ///      sdk.contract.deployEvmContract({ sender, abi, bytecode, constructorArgs: [] })
 ///      Seal with: sdk.contract.executeEvmContract({ sender, contractAddress, abi, method: "seal", args: [pngHash] })
 ///      Verify with: sdk.contract.queryEvmContract({ contractAddress, abi, method: "verify", args: [pngHash] })
-///      Testnet RPC: http://118.175.0.249:8545 (chain 400). Mainnet has no EVM RPC
+///      Testnet RPC: same-origin /evm-rpc proxy to https://beta-hub-8545.explorer-testnet.me (chain 400). Mainnet has no EVM RPC
 ///      configured in the SDK, so pass evmRpcUrl/evmChainId explicitly there.
 ///      Compile with `--evm-version paris`: the MEC EVM rejects the PUSH0 opcode
 ///      emitted by the default Shanghai/Cancun targets ("invalid opcode: PUSH0").
