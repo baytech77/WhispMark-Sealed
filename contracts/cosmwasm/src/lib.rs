@@ -73,7 +73,7 @@ pub fn execute(deps: DepsMut, env: Env, info: MessageInfo, msg: ExecuteMsg) -> S
 
 /// Record a seal. First writer wins: a hash that is already sealed is rejected
 /// so another wallet can never replace the original sender attestation. This
-/// mirrors VeilnoteSealed.sol's `require(!_seals[pngHash].exists, "already sealed")`.
+/// mirrors whispmark_sealed.sol's `require(!_seals[pngHash].exists, "already sealed")`.
 fn seal(deps: DepsMut, env: Env, info: MessageInfo, hash: String) -> StdResult<Response> {
     let hash = normalize_hash(&hash)?;
     let key = storage_key(&hash);

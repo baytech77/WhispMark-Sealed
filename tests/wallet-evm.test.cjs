@@ -284,7 +284,7 @@ async function run() {
       await page.waitForTimeout(500);
       check('connects to the MEC wallet directly', /MEC wallet connected/.test(await statusText(page)), await statusText(page));
       const connectArgs = await page.evaluate(() => window.__meConnectArgs);
-      check('connect sends a JSON string params (bridge requirement)', typeof connectArgs?.[0] === 'string' && JSON.parse(connectArgs[0]).appName === 'Whispmark Sealed', JSON.stringify(connectArgs));
+      check('connect sends a JSON string params (bridge requirement)', typeof connectArgs?.[0] === 'string' && JSON.parse(connectArgs[0]).appName === 'whispmark_sealed', JSON.stringify(connectArgs));
       check('shows the connected me1 account', await page.inputValue('#sealed-account') === ME_ACCOUNT, await page.inputValue('#sealed-account'));
       check('feedback explains MEC CosmWasm signing', /Cosmos\/CosmWasm transactions/.test(await feedbackText(page)), await feedbackText(page));
       check('deploy waits for a PNG before enabling', await page.isDisabled('#sealed-deploy-button'));
@@ -366,7 +366,7 @@ async function run() {
         const result = await mod.connectMeWallet(fake);
         return { connectArg: fake.connectArg, accountArg: fake.accountArg, address: result.address };
       }, ME_ACCOUNT);
-      check('connect params are a JSON string', typeof out.connectArg === 'string' && JSON.parse(out.connectArg).appName === 'Whispmark Sealed', out.connectArg);
+      check('connect params are a JSON string', typeof out.connectArg === 'string' && JSON.parse(out.connectArg).appName === 'whispmark_sealed', out.connectArg);
       check('getAccount params are a JSON string', out.accountArg === '{}', out.accountArg);
       check('getAccount fallback returns the ME account', out.address === ME_ACCOUNT, out.address);
 
@@ -455,7 +455,7 @@ async function run() {
       const inits = txCalls.filter((c) => c.params.transactionType === 'ContractDeploy' && c.params.codeId);
       check('deploy sends store_code then instantiate', stores.length === 1 && inits.length === 1, `${stores.length}/${inits.length}`);
       check('store_code carries wasmByteCode and no codeId', Boolean(stores[0]?.params.wasmByteCode) && !('codeId' in (stores[0]?.params || {})), JSON.stringify(Object.keys(stores[0]?.params || {})));
-      check('instantiate carries a string codeId, label and initMsg', inits[0]?.params.codeId === '7' && inits[0]?.params.label === 'whispmark-sealed' && inits[0]?.params.initMsg === '{}', JSON.stringify(inits[0]?.params));
+      check('instantiate carries a string codeId, label and initMsg', inits[0]?.params.codeId === '7' && inits[0]?.params.label === 'whispmark_sealeded' && inits[0]?.params.initMsg === '{}', JSON.stringify(inits[0]?.params));
       check('requestTransaction params are JSON strings', txCalls.every((c) => typeof c.raw === 'string'), 'non-string params');
 
       await page.click('#sealed-seal-button');

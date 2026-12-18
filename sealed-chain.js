@@ -1,5 +1,5 @@
 /**
- * Meta Earth Cosmos/CosmWasm path for Whispmark Sealed.
+ * Meta Earth Cosmos/CosmWasm path for whispmark_sealed.
  *
  * The official Meta Earth Wallet extension signs Cosmos transactions, so deploy and
  * seal can run through it with a CosmWasm contract. Reads (verify) go through the
@@ -10,9 +10,9 @@
  */
 import { requestMeTransaction } from './wallet-evm.js';
 
-const WASM_PATH = './contracts/cosmwasm/artifacts/veilnote_sealed.wasm';
+const WASM_PATH = './contracts/cosmwasm/artifacts/whispmark_sealed.wasm';
 const LCD_BASE = '/me-lcd';
-const DEPLOY_LABEL = 'whispmark-sealed';
+const DEPLOY_LABEL = 'whispmark_sealeded';
 const ME_ADDRESS_RE = /^me1[0-9a-z]{20,}$/i;
 const KNOWN_CODE_IDS = ['151'];
 
@@ -273,7 +273,7 @@ export async function deploySealedContract(me, meAddress, { onStatus } = {}) {
         transactionType: 'ContractDeploy',
         initiatingAddress: meAddress,
         wasmByteCode,
-        memo: 'Whispmark Sealed: store contract',
+        memo: 'whispmark_sealed: store contract',
       });
     } catch (error) {
       if (error?.code === 'TX_GAS_ESTIMATE_FAILED' && wasmSha256) {
@@ -318,7 +318,7 @@ export async function deploySealedContract(me, meAddress, { onStatus } = {}) {
       codeId: String(instantiateCodeId),
       label: DEPLOY_LABEL,
       initMsg: '{}',
-      memo: 'Whispmark Sealed: instantiate',
+      memo: 'whispmark_sealed: instantiate',
     });
   } catch (error) {
     if (error?.code === 'TX_RESULT_INVALID') {
@@ -352,7 +352,7 @@ export async function sealViaMe(me, meAddress, contractAddress, hashHex) {
     initiatingAddress: meAddress,
     contractAddress,
     msg: JSON.stringify({ seal: { hash } }),
-    memo: 'Whispmark Sealed: seal',
+    memo: 'whispmark_sealed: seal',
   });
   return extractTxHash(result);
 }

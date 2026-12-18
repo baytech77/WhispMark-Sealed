@@ -32,7 +32,7 @@ const CW_CONTRACT_STORAGE_KEY = 'whispmark.sealed.cwContract';
 const EVM_CONTRACT_STORAGE_KEY = 'whispmark.sealed.evmContract';
 const WC_PROJECT_KEY = 'whispmark.sealed.wcProjectId';
 const WALLET_CHOICE_KEY = 'whispmark.sealed.wallet';
-const RPC_REFRESH_KEY = 'whispmark.sealed.rpcRefreshed';
+const RPC_REFRESH_KEY = 'whispmark.sealed.rpcRefreshed.v2';
 
 function normalizeContractAddress(value) {
   const trimmed = (value || '').trim();
@@ -1022,7 +1022,7 @@ async function connectWalletConnect() {
       rpcMap: { 400: rpc },
       showQrModal: true,
       metadata: {
-        name: 'Whispmark Sealed',
+        name: 'whispmark_sealed',
         description: 'Seal PNG digests on MEC testnet',
         url: location.origin.startsWith('http') ? location.origin : 'https://localhost',
         icons: [],
@@ -1199,7 +1199,7 @@ async function deployContract() {
       });
       setContractAddress(contractAddress);
       const txNote = initTx ? ` (tx ${initTx})` : '';
-      showResult(`WhispmarkSealed CosmWasm contract deployed at ${contractAddress}${txNote}. Code id ${codeId}. The address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      showResult(`whispmark_sealeded CosmWasm contract deployed at ${contractAddress}${txNote}. Code id ${codeId}. The address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
       setFeedback(`Deploy complete. CosmWasm contract address saved for sealing and verification.${registryWarning}`, 'success');
     } else {
       await ensureWalletNetwork({ refreshRpc: true });
@@ -1211,7 +1211,7 @@ async function deployContract() {
       const address = normalizeContractAddress(receipt.contractAddress);
       if (!address) throw new Error('The deploy receipt did not include a contract address.');
       setContractAddress(address);
-      showResult(`WhispmarkSealed deployed at ${address} (tx ${txHash}). This address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
+      showResult(`whispmark_sealeded deployed at ${address} (tx ${txHash}). This address is saved for this browser, so you can seal and verify right away.${registryWarning}\n\nRecipient verification link: ${buildVerifyLink()}`, { showCopyLink: true });
       setFeedback(`Deploy complete. Contract address saved for sealing and verification.${registryWarning}`, 'success');
     }
   } catch (error) {
@@ -1241,7 +1241,7 @@ async function sealCurrentPng() {
     return;
   }
   if (!state.contractAddress) {
-    setFeedback('Deploy WhispmarkSealed first, or paste the deployed contract address in the contract field.', 'error');
+    setFeedback('Deploy whispmark_sealeded first, or paste the deployed contract address in the contract field.', 'error');
     return;
   }
   state.busy = true; refreshButtons(); clearFeedback();
@@ -1340,7 +1340,7 @@ async function sealCurrentPng() {
 async function verifyCurrentPng() {
   const contracts = verificationContracts();
   if (!contracts.length) {
-    setFeedback('Deploy WhispmarkSealed first, or paste the deployed contract address in the contract field.', 'error');
+    setFeedback('Deploy whispmark_sealeded first, or paste the deployed contract address in the contract field.', 'error');
     return;
   }
   if (state.expectedHash && state.hash && state.hash.toLowerCase() !== state.expectedHash.toLowerCase()) {
@@ -1494,7 +1494,7 @@ async function loadPendingHandoff() {
   await clearHandoff();
   if (Date.now() - Number(pending.createdAt || 0) > 10 * 60 * 1000) return;
   try {
-    const file = new File([pending.buffer], pending.name || 'whispmark-sealed.png', { type: 'image/png' });
+    const file = new File([pending.buffer], pending.name || 'whispmark_sealeded.png', { type: 'image/png' });
     await selectFile(file);
     setFeedback('Loaded the PNG you just embedded. Seal it on MEC testnet, then share the image and verification link.', 'success');
   } catch { /* ignore a stale/invalid handoff */ }

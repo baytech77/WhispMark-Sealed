@@ -1,5 +1,5 @@
-# Whispmark_Sealed
-Whispmark Sealed hides encrypted notes inside PNG images, then uses ME Network to verify the sender and detect image tampering without putting the note or password on-chain
+# whispmark_sealed
+whispmark_sealed hides encrypted notes inside PNG images, then uses ME Network to verify the sender and detect image tampering without putting the note or password on-chain
 
 ## Run locally
 
@@ -28,7 +28,7 @@ the site; the page waits up to three minutes for that approval. If you close or 
 page shows that the request was cancelled and you can try again.
 
 An injected **EIP-1193/EIP-6963** EVM wallet is the primary signing path: the page deploys the
-Solidity `VeilnoteSealed` contract in one transaction and signs `seal(bytes32)` with
+Solidity `whispmark_sealed` contract in one transaction and signs `seal(bytes32)` with
 `eth_sendTransaction`. The **Meta Earth Wallet** extension injects `window.meWallet` (a Cosmos-only
 API, not an EVM provider), so its path runs against the small **CosmWasm** contract
 (`contracts/cosmwasm/`) that records the same digest and sender. Verifying a shared file needs no
@@ -39,9 +39,9 @@ Details, network metadata, the Hub testnet EVM RPC and the test harness: see `WA
 ## CosmWasm contract (MEC-native)
 
 `contracts/cosmwasm/` is a minimal CosmWasm contract: `seal` is first-writer-wins and rejects an
-already-sealed digest (same as `VeilnoteSealed.sol`), while `verify`/`verify_sender` read the record
+already-sealed digest (same as `whispmark_sealed.sol`), while `verify`/`verify_sender` read the record
 back. The compiled bytecode ships at
-`contracts/cosmwasm/artifacts/veilnote_sealed.wasm`, and the page loads it, stores it with
+`contracts/cosmwasm/artifacts/whispmark_sealed.wasm`, and the page loads it, stores it with
 `ContractDeploy`, instantiates it, then signs `ContractExecution` `{"seal":{"hash":"0x…"}}`. Reads
 (verify) go through the same-origin `/me-lcd` REST proxy in `server.js`, so they work from an HTTPS
 page without mixed-content problems. Rebuild with:
@@ -49,7 +49,7 @@ page without mixed-content problems. Rebuild with:
 ```sh
 cd contracts/cosmwasm
 cargo build --release --target wasm32-unknown-unknown
-cp target/wasm32-unknown-unknown/release/veilnote_sealed.wasm artifacts/
+cp target/wasm32-unknown-unknown/release/whispmark_sealed.wasm artifacts/
 ```
 
 ## Sender identity and recipient flow
@@ -96,7 +96,7 @@ See `WALLET-EVM.md` for the `EXTENSIONS` / `PROFILE_DIR` options.
 ## Deploy on Railway
 
 The repo ships with `server.js`, `package.json`, `railway.json` and `.railwayignore` for Railway.
-Connect `baytech77/veilnote-sealed` in Railway (New Project -> Deploy from GitHub repo), or run
+Connect `baytech77/whispmark_sealed` in Railway (New Project -> Deploy from GitHub repo), or run
 `railway init && railway up` from the repo root, then generate a domain. Healthcheck: `/healthz`.
 Full steps, cost notes and post-deploy checks: see `DEPLOY-RAILWAY.md`.
 No environment variables or secrets are needed; the ME Network SDK is vendored and runs client-side.

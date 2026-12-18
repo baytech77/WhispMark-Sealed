@@ -1,4 +1,4 @@
-# Deploying Whispmark Sealed on Railway
+# Deploying whispmark_sealed on Railway
 
 This project is a pure static site: plain HTML, CSS and vanilla JS. There is no bundler, no
 framework and no build output directory. The only JS dependency, the Meta Earth SDK, is vendored
@@ -22,8 +22,8 @@ client-side, and the private key the user imports stays in the browser tab.
 
 ## Deploy from the GitHub repo (recommended)
 
-1. Push this tree to `baytech77/veilnote-sealed` (private).
-2. Railway dashboard -> New Project -> Deploy from GitHub repo -> pick `veilnote-sealed`.
+1. Push this tree to `baytech77/whispmark_sealed` (private).
+2. Railway dashboard -> New Project -> Deploy from GitHub repo -> pick `whispmark_sealed`.
    Authorize the Railway GitHub app for that single private repo if prompted.
 3. Railway auto-detects Node from `package.json` and `railway.json` supplies the start command.
    First build takes about a minute; the deploy is done when the healthcheck on `/healthz` passes.

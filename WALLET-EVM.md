@@ -74,7 +74,7 @@ instead of asking for a separate EVM wallet.
 
 `contracts/cosmwasm/` is a small CosmWasm contract that stores `{sender, timestamp}` per SHA-256
 digest (first-writer-wins) and answers `verify`/`verify_sender` queries. The page loads the compiled
-`contracts/cosmwasm/artifacts/veilnote_sealed.wasm`, then drives the extension with:
+`contracts/cosmwasm/artifacts/whispmark_sealed.wasm`, then drives the extension with:
 
 - `ContractDeploy` + `wasmByteCode` -> returns `codeId`
 - `ContractDeploy` + `codeId`, `label`, `initMsg:'{}'` -> returns `contractAddress` (`me1…`)
@@ -138,7 +138,7 @@ seal and the hidden note.
 
 ### A digest can be sealed once (first writer wins)
 
-Both contracts enforce first-writer-wins: `VeilnoteSealed.seal` reverts with `already sealed`, and
+Both contracts enforce first-writer-wins: `whispmark_sealed.seal` reverts with `already sealed`, and
 the CosmWasm `seal` returns an `already sealed` error, so a second wallet can never replace the
 original sender attestation. The page enforces the same rule before signing: if the digest is
 already sealed by the connected wallet it says so and sends no transaction; if it is sealed by a

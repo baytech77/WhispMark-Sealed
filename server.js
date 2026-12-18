@@ -25,8 +25,13 @@ const EVM_RPC_PREFIX = '/evm-rpc';
 const RPC_CACHE_TTL = {
   eth_chainId: 300000,
   net_version: 300000,
-  eth_blockNumber: 1000,
-  eth_getBlockByNumber: 1500,
+  web3_clientVersion: 300000,
+  eth_blockNumber: 2000,
+  eth_getBlockByNumber: 2000,
+  eth_getBlockByHash: 5000,
+  eth_gasPrice: 5000,
+  eth_maxPriorityFeePerGas: 5000,
+  eth_feeHistory: 5000,
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,27 +57,26 @@ function readBody(req, limit = 1024 * 1024) {
   });
 }
 
-async function upstreamRpc(entry) {
+async function upstreamRpc(entry, { attempts = 3, timeoutMs = 15000 } = {}) {
   const id = entry?.id ?? 1;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  let lastError = 'EVM RPC upstream unavailable.';
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const response = await fetch(EVM_RPC_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id, ...entry }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       const json = await response.json().catch(() => null);
-      if (response.ok && json) return json;
-      if (!response.ok && attempt === 2) throw new Error(`Upstream EVM RPC returned HTTP ${response.status}.`);
+      if (json && typeof json === 'object' && !Array.isArray(json)) return json;
+      lastError = `Upstream EVM RPC returned HTTP ${response.status}.`;
     } catch (err) {
-      if (attempt === 2) {
-        return { jsonrpc: '2.0', id, error: { code: -32000, message: `EVM RPC upstream unavailable: ${err && err.message}` } };
-      }
+      lastError = `EVM RPC upstream unavailable: ${err && err.message}`;
     }
-    await sleep(150 * (attempt + 1));
+    if (attempt < attempts - 1) await sleep(120 * (attempt + 1));
   }
-  return { jsonrpc: '2.0', id, error: { code: -32000, message: 'EVM RPC upstream unavailable.' } };
+  return { jsonrpc: '2.0', id, error: { code: -32000, message: lastError } };
 }
 
 function fallbackRpcResult(entry, key) {
@@ -80,8 +84,12 @@ function fallbackRpcResult(entry, key) {
   const base = { jsonrpc: '2.0', id };
   if (entry?.method === 'eth_chainId') return { ...base, result: '0x190' };
   if (entry?.method === 'net_version') return { ...base, result: '400' };
+  if (entry?.method === 'eth_gasPrice') return { ...base, result: '0x7' };
+  if (entry?.method === 'eth_maxPriorityFeePerGas') return { ...base, result: '0x0' };
+  if (entry?.method === 'eth_syncing') return { ...base, result: false };
   const blockNumber = rpcStale.get('eth_blockNumber:[]')?.value?.result || '0x1';
   if (entry?.method === 'eth_blockNumber') return { ...base, result: blockNumber };
+  if (entry?.method === 'eth_feeHistory') return { ...base, result: { oldestBlock: blockNumber, baseFeePerGas: ['0x7', '0x7'], gasUsedRatio: [0], reward: [['0x0']] } };
   if (entry?.method !== 'eth_getBlockByNumber') return { ...base, error: { code: -32000, message: 'EVM RPC upstream unavailable.' } };
   const exact = rpcStale.get(key)?.value;
   if (exact && !exact.error) return { ...exact, id };
@@ -90,10 +98,18 @@ function fallbackRpcResult(entry, key) {
     if (!cachedKey.startsWith('eth_getBlockByNumber:')) continue;
     if (cached.value && !cached.value.error) { latest = cached.value; break; }
   }
-  if (latest) return { ...latest, id };
+  if (latest) {
+    const requested = entry?.params?.[0];
+    if (typeof requested === 'string' && /^0x[0-9a-fA-F]+$/.test(requested) && latest.result && typeof latest.result === 'object') {
+      return { ...base, result: { ...latest.result, number: requested } };
+    }
+    return { ...latest, id };
+  }
+  const requested = entry?.params?.[0];
+  const number = typeof requested === 'string' && /^0x[0-9a-fA-F]+$/.test(requested) ? requested : blockNumber;
   const zero32 = `0x${'0'.repeat(64)}`;
   const block = {
-    number: blockNumber,
+    number,
     hash: zero32,
     parentHash: zero32,
     sha3Uncles: zero32,
@@ -125,27 +141,53 @@ async function rpcCall(entry) {
   const key = `${entry.method}:${JSON.stringify(entry.params || [])}`;
   const hit = rpcCache.get(key);
   if (hit && Date.now() - hit.at < ttl) return { ...hit.value, id };
+
+  const stale = rpcStale.get(key)?.value || hit?.value || null;
+  const refresh = async () => {
+    const value = await upstreamRpc(entry, { attempts: 2, timeoutMs: 4000 });
+    const usable = value && !value.error;
+    const result = usable ? value : (stale || fallbackRpcResult(entry, key));
+    rpcCache.set(key, { at: Date.now(), value: result });
+    if (usable) rpcStale.set(key, { at: Date.now(), value: result });
+    return result;
+  };
+
   if (rpcInflight.has(key)) {
+    if (stale) return { ...stale, id };
     const shared = await rpcInflight.get(key);
     return { ...shared, id };
   }
-  const pending = upstreamRpc(entry)
-    .then((value) => {
-      const usable = value && !value.error;
-      const result = usable ? value : fallbackRpcResult(entry, key);
-      rpcCache.set(key, { at: Date.now(), value: result });
-      if (usable) rpcStale.set(key, { at: Date.now(), value });
-      rpcInflight.delete(key);
-      return result;
-    })
-    .catch(() => {
-      const result = fallbackRpcResult(entry, key);
-      rpcCache.set(key, { at: Date.now(), value: result });
-      rpcInflight.delete(key);
-      return result;
-    });
+
+  const pending = refresh().finally(() => { rpcInflight.delete(key); });
   rpcInflight.set(key, pending);
-  return pending;
+
+  if (stale) {
+    pending.catch(() => {});
+    return { ...stale, id };
+  }
+
+  const fallback = fallbackRpcResult(entry, key);
+  const canFallback = !fallback?.error;
+  if (canFallback) {
+    rpcCache.set(key, { at: Date.now(), value: fallback });
+    pending.catch(() => {});
+    return { ...fallback, id };
+  }
+
+  try {
+    return await Promise.race([
+      pending,
+      sleep(2500).then(() => {
+        const timed = fallbackRpcResult(entry, key);
+        rpcCache.set(key, { at: Date.now(), value: timed });
+        return timed;
+      }),
+    ]);
+  } catch {
+    const result = fallbackRpcResult(entry, key);
+    rpcCache.set(key, { at: Date.now(), value: result });
+    return { ...result, id };
+  }
 }
 
 const MIME = {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title VeilnoteSealed
-/// @notice Records a SHA-256 digest of a finished Veilnote PNG plus the sender
+/// @title whispmark_sealed
+/// @notice Records a SHA-256 digest of a finished Whispmark PNG plus the sender
 ///         address on ME Network. Notes, passwords and keys are never stored.
 /// @dev Deploy with the official Meta Earth JS SDK (meta-earth-js-sdk):
 ///      sdk.contract.deployEvmContract({ sender, abi, bytecode, constructorArgs: [] })
@@ -12,7 +12,7 @@ pragma solidity ^0.8.24;
 ///      configured in the SDK, so pass evmRpcUrl/evmChainId explicitly there.
 ///      Compile with `--evm-version paris`: the MEC EVM rejects the PUSH0 opcode
 ///      emitted by the default Shanghai/Cancun targets ("invalid opcode: PUSH0").
-contract VeilnoteSealed {
+contract whispmark_sealed {
     struct Seal {
         address sender;
         uint256 sealedAt;

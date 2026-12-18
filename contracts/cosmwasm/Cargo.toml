@@ -1,8 +1,8 @@
 [package]
-name = "veilnote-sealed"
+name = "whispmark_sealed"
 version = "0.1.0"
 edition = "2021"
-description = "Whispmark Sealed - Cosmos/CosmWasm seal registry for MEC testnet"
+description = "whispmark_sealed - Cosmos/CosmWasm seal registry for MEC testnet"
 license = "MIT"
 
 [lib]

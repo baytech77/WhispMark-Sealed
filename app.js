@@ -372,7 +372,7 @@
   async function sealOnMe() {
     const blob = state.encodedBlob;
     if (!blob) { setFeedback(ui.embedFeedback, 'Encode an image first, then seal it.', 'error'); return; }
-    const name = $('download-link').download || 'whispmark-sealed.png';
+    const name = $('download-link').download || 'whispmark_sealeded.png';
     try {
       await saveHandoff(blob, name);
       location.href = 'sealed.html?from=embed';
